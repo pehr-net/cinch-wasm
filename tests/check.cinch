@@ -2,6 +2,7 @@
 
 import data/bytes as bytes
 import data/core (Cons, List, Nil, None, Option, Some)
+import data/int as int
 import data/string (String)
 import data/string as string
 import wasm/reader (load-u8, nat-of)

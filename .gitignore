@@ -1,0 +1,15 @@
+# Cinch build output: interfaces, archives, LLVM IR, the suite's program at the root.
+build/
+*.ll
+/main
+# Rust and Python build output, and OCaml's, wherever a judge is built by hand.
+target/
+_build/
+__pycache__/
+# Editor litter: vim swap files of every letter, and backups.
+.*.sw?
+*~
+# This checkout's leavings; only the README and the cache tag are tracked.
+/scratch/*
+!/scratch/README.md
+!/scratch/CACHEDIR.TAG

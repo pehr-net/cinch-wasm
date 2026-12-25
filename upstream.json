@@ -1,0 +1,24 @@
+{
+ "upstreams": {
+  "wasm-spec": {
+   "repo": "https://github.com/WebAssembly/spec.git",
+   "tag": "wg-3.0",
+   "commit": "9d36019973201a19f9c9ebb0f10828b2fe2374aa",
+   "licence": "document/: W3C Software and Document Notice and License; test/ and interpreter/: Apache-2.0",
+   "licence_file": "LICENSE",
+   "roles": ["format-spec", "conformance-suite", "reference"],
+   "stable": "^wg-(\\d+)\\.(\\d+)$",
+   "reads": ["test/core", "interpreter"]
+  },
+  "wasm-tools": {
+   "repo": "https://github.com/bytecodealliance/wasm-tools.git",
+   "tag": "v1.264.0",
+   "commit": "9929c14cfcaf56a0024eb43f7e41495bcda14cbc",
+   "licence": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
+   "licence_file": "Cargo.toml",
+   "roles": ["reference"],
+   "stable": "^v(\\d+)\\.(\\d+)\\.(\\d+)$",
+   "note": "wasmparser 0.264.0, the competitor and the second judge"
+  }
+ }
+}

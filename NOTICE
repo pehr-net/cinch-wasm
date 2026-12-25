@@ -1,0 +1,13 @@
+cinch-wasm
+Copyright 2026 Pehr Anderson
+
+Licensed under the Apache License, Version 2.0; see LICENSE.
+
+A reader of the WebAssembly binary format in Cinch, written from the WebAssembly Core
+Specification 3.0 (WebAssembly/spec at wg-3.0, document/, W3C Software and Document Notice and
+License), whose text it implements and does not copy. The conformance step fetches, and never
+copies here, that repository's test suite (test/, Apache-2.0) and reference interpreter
+(interpreter/, Apache-2.0), and the Rust crate wasmparser (bytecodealliance/wasm-tools,
+Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT). Neither reader's source was open while
+this one was written, so each can judge it. Not affiliated with or endorsed by the W3C, the
+WebAssembly Community Group, the Bytecode Alliance or the Cinch project.

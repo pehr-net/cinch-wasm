@@ -3,20 +3,22 @@
  "passed": 810,
  "total": 810,
  "date": "2026-12-25",
+ "port_commit": "dd46b8649",
  "sections": {
   "well-formed": {
-   "cases": 88,
-   "failed": 0
+   "passed": 88,
+   "total": 88
   },
   "invalid": {
-   "cases": 11,
-   "failed": 0
+   "passed": 11,
+   "total": 11
   },
   "malformed": {
-   "cases": 711,
-   "failed": 0
+   "passed": 711,
+   "total": 711
   },
   "left out, given as text": {
+   "skipped": 6318,
    "module": 2137,
    "assert_invalid": 2698,
    "assert_malformed": 1229,

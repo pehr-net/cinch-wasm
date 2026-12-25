@@ -7,11 +7,13 @@ takes each module written as bytes, `(module binary "...")`, wherever it stands:
 `assert_malformed` must be refused, and every other accepted, one under `assert_invalid`
 included, since a module that breaks only the typing rules is well-formed. Modules given as
 text are counted and left out, there being no text reader here. RESULT is written in the form
-cinch-ports' tally reads. Exit status 0 when every module has its verdict.
+cinch-ports' tally reads, with $PORT_COMMIT, where it is set, as the code the cases ran on.
+Exit status 0 when every module has its verdict.
 """
 import collections
 import datetime
 import json
+import os
 import pathlib
 import re
 import struct
@@ -115,9 +117,11 @@ def main():
     print(f'{len(scripts)} scripts; left out, given as text: {dict(left_out)}')
     total, failed = (sum(s[k] for s in sections.values()) for k in ('cases', 'failed'))
     print(f'{total - failed} of {total} have the suite\'s verdict: {sections}')
+    commit = os.environ.get('PORT_COMMIT')
     pathlib.Path(result).write_text(json.dumps({
         'suite': "WebAssembly 3.0's own test suite, the modules it gives as bytes",
         'passed': total - failed, 'total': total, 'date': datetime.date.today().isoformat(),
+        **({'port_commit': commit} if commit else {}),
         'sections': sections | {'left out, given as text': dict(left_out)}}, indent=1) + '\n')
     sys.exit(bool(failed or not all(s['cases'] for s in sections.values())))
 

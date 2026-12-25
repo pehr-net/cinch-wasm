@@ -1,0 +1,10 @@
+-- | Must be refused: wasm/code's put with no test, so opening a block past the stack's size
+-- writes outside it.
+import data/bytes as bytes
+import data/machine (wrapping-i64-to-u8)
+
+put: Bytes -> I64 -> I64 -> Unit
+put b i v = if 0 <= i then bytes/set-u8-at b i (wrapping-i64-to-u8 v) else ()
+
+main: Int
+main = let _ = put (bytes/new 8) 8 1 in 0

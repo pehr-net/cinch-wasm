@@ -1,0 +1,13 @@
+-- | Must be refused: wasm/code's walk where opening a block costs nothing, so a file whose
+-- position does not move opens blocks for ever.
+import data/machine (wrapping-add-i64)
+
+#[decreases(k)]
+instructions: I64 -> I64 -> Nat -> I64
+instructions op depth k =
+  if k == 0 then depth
+    else if op == 2 then instructions op (wrapping-add-i64 depth 1) k
+    else instructions op depth (k - 1)
+
+main: Int
+main = if instructions 11 0 4 == 0 then 0 else 1

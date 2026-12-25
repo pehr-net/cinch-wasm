@@ -1,0 +1,10 @@
+-- | False purity: a check that reads the clock, its type unchanged.
+-- The effects keys are read from clock-read/module.cinch.
+import data/bytes as bytes
+import data/core (Err, Ok)
+import proofs/false/effects-ambient/clock-read/module as changed
+
+main: [IO] Int
+main = case changed/check (bytes/new 8) of
+  Ok _ -> 1
+  Err _ -> 0

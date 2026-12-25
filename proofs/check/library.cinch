@@ -1,0 +1,22 @@
+-- | The check of parser/bounds and parser/terminates: the whole reader, with the marker for a
+-- function that may not end denied to anything it reaches, so its build with Stage 3 is the
+-- claim. A Cinch function ends unless it is marked `#[diverges]`: each recursion descends a
+-- measure the checker proves smaller. Each load and store of data/bytes asks for its bound,
+-- which the test before it discharges.
+--
+-- Run, it checks 64 zero bytes and a module of the header alone, and exits 0 when both ended
+-- with the right answer.
+#![deny(undeclared-diverges)]
+
+import data/bytes as bytes
+import data/core (Err, Ok)
+import tests/check (bytes-of)
+import wasm/module as module
+
+accepted: Bytes -> Bool
+accepted b = case module/check b of
+  Ok m -> 0 <= module/section-offset m 1 && 0 <= module/section-size m 1 && 0 <= module/section-count m 1
+  Err _ -> False
+
+main: Int
+main = if accepted (bytes/new 64) then 1 else if accepted (bytes-of "0061736d01000000") then 0 else 2

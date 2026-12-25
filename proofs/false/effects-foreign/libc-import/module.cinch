@@ -1,0 +1,14 @@
+-- | wasm/module's check through the C library's labs, which the claim's `foreign` list,
+-- empty, does not name.
+import data/core (Result)
+import wasm/module (Module)
+import wasm/module as real
+import wasm/refusal (Refusal)
+
+export check
+
+foreign import ccall "labs" c-labs: I64 -> [IO] I64
+
+check: Bytes -> [IO] Result Refusal Module
+check b = case c-labs 1 of
+  _ -> real/check b

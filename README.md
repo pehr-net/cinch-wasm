@@ -4,11 +4,11 @@ A reader of WebAssembly modules in Cinch: it says whether a file is a well-forme
 where its sections lie, without copying the file. It does not run modules, and it does not
 check their types: a well-formed module can still be invalid.
 
-**Status: reads whole modules; not yet proved, and judged by one suite only.** The reader's
+**Status: reads whole modules; five claims proved; the second judge does not pass yet.** The reader's
 check of a whole module passes its own 115 tests on both compilers and gives the verdict the
 official test suite expects on all 810 modules the suite holds in binary ("Conformance").
-No other reader has judged it yet, nothing is proved, its speed is unmeasured, and its export
-to Rust and Python (`check`) has not been run.
+wasmparser, the second judge, disagrees in 11 cases ("The second judge"). Its speed is
+unmeasured, and its export to Rust and Python (`check`) has not been run.
 
 **Threads are refused.** A module with shared memory or atomic instructions gets its own
 refusal, number 64, because no release of the specification includes them. They will be read
@@ -68,6 +68,19 @@ the verdict it expects (2026-12-25, Cinch dd48b4847 with no patch of ours, `--op
   result says little of those; the tests in `tests/` are what covers them now. The 1,229 malformed texts will stay out, there
   being no text reader here.
 
+### The second judge
+
+`run.py judge` compares the verdict with wasmparser 0.264.0 on 2,000 generated modules and 100,000
+damaged copies of them. It fails (2026-12-25): all 2,000 generated modules are accepted, and 11
+damaged copies break a rule of the comparison.
+
+- Ten are valid to wasmparser and refused here with number 64, threads. The one printed holds a
+  shared memory, which 3.0 does not have; the other nine have not been looked at.
+- One is accepted here and unreadable to wasmparser, whose reason is a type index above its own
+  implementation limit. Whether the specification calls that module malformed is not yet checked.
+- 249 more were refused here and readable to wasmparser, though not valid. The comparison allows
+  these, and they have not been looked at.
+
 ### Judges still to come
 
 - Two readers that share no code with this one or each other: the specification's reference
@@ -78,12 +91,20 @@ the verdict it expects (2026-12-25, Cinch dd48b4847 with no patch of ours, `--op
   real checks there are wasmparser and what the suite itself expects.
 - Where the two disagree, the specification's text decides, and the case is listed here.
 
-## What will be proved
+## What is proved
 
-Stated with the first code, each with programs that must be refused: `effects/pure-core`,
-`effects/foreign-listed`, `parser/terminates` on every input, `parser/bounds`, and
-`parser/bounded-resources`: no recursion on the input, and an open-block stack no longer than
-the file.
+`run.py prove` on Cinch dd48b4847 with no patch of ours (2026-12-25, `proofs/result.json`). Each
+claim's false programs are refused:
+
+- `effects/pure-core`, `effects/capability-only`, `effects/foreign-listed`
+- `parser/bounds`, in part: `port.json` says which part
+- `parser/terminates`
+
+**Not claimed yet:** `parser/bounded-resources`, an open-block stack no longer than the file. That
+an expression is walked without recursion on the input is read from the source and is not proved:
+the compiler accepts a false `#[recursion("none")]` without a message, so no attribute can carry
+it. The claim will prove the depth by a precondition, or say that it rests on reading and on a
+test with a deeply nested module.
 
 ## Licence
 

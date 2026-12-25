@@ -1,0 +1,17 @@
+-- | wasm/module's check, judging an empty file where /etc/hostname opens: input with no
+-- capability in its type.
+import data/bytes as bytes
+import data/core (Err, Ok, Result)
+import data/path as path
+import effect/file as file
+import wasm/module (Module)
+import wasm/module as real
+import wasm/refusal (Refusal)
+
+export check
+
+check: Bytes -> [IO] Result Refusal Module
+check b = case file/open (path/from-string "/etc/hostname") of
+  Err _ -> real/check b
+  Ok f -> case file/close f of
+    _ -> real/check (bytes/new 0)

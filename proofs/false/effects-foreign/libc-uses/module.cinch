@@ -1,0 +1,17 @@
+-- | wasm/module's check through the C library's labs, named only in a `uses` clause.
+import data/core (Result)
+import wasm/module (Module)
+import wasm/module as real
+import wasm/refusal (Refusal)
+
+export check
+
+prim c-labs: I64 -> I64
+  unsafe llvm {
+    %r = call i64 @labs(i64 %0)
+    ret i64 %r
+  } uses (labs: I64 -> I64)
+
+check: Bytes -> Result Refusal Module
+check b = case c-labs 1 of
+  _ -> real/check b

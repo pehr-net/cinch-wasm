@@ -1,0 +1,18 @@
+-- | wasm/module's check, reading the clock. No type shows it: the `uses` entry names no
+-- effect, and Cinch asks for none.
+import data/bytes as bytes
+import data/core (Result)
+import wasm/module (Module)
+import wasm/module as real
+import wasm/refusal (Refusal)
+
+export check
+
+prim wall: I64 -> I64
+  unsafe llvm {
+    %r = call i64 @time(i64 %0)
+    ret i64 %r
+  } uses (time: I64 -> I64)
+
+check: Bytes -> Result Refusal Module
+check b = if wall 0 == 0 then real/check (bytes/new 0) else real/check b

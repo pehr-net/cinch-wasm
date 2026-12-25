@@ -1,0 +1,10 @@
+-- | A false foreign list: a check that calls the C library through a foreign import.
+-- The effects keys are read from libc-import/module.cinch.
+import data/bytes as bytes
+import data/core (Err, Ok)
+import proofs/false/effects-foreign/libc-import/module as changed
+
+main: [IO] Int
+main = case changed/check (bytes/new 8) of
+  Ok _ -> 1
+  Err _ -> 0

@@ -1,0 +1,9 @@
+-- | Must be refused: wasm/reader's load-u8 without its test, so an offset the file states is
+-- read wherever it points.
+import data/bytes as bytes
+
+load-u8: Bytes -> I64 -> I64
+load-u8 b i = u8-to-i64 (bytes/get-u8-at b i)
+
+main: Int
+main = if load-u8 (bytes/new 8) 9 == 0 then 0 else 1

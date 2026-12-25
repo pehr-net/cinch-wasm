@@ -1,0 +1,19 @@
+# The second judge of `run.py judge` (README, "Conformance"): wasmparser, on modules wasm-smith
+# generates and on damaged copies of them. Built and run on the VM only.
+[package]
+name = "cinch-wasm-judge"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+# Standalone: not part of any enclosing workspace.
+[workspace]
+
+[dependencies]
+# MIT or Apache-2.0. The random bytes modules are generated from, and the damage, from a fixed seed.
+fastrand = "2"
+# MIT or Apache-2.0. The form wasm-smith takes its random bytes in.
+arbitrary = "1"
+# Both Apache-2.0 WITH LLVM-exception, Apache-2.0 or MIT, from upstream.json's wasm-tools pin.
+wasm-smith = "=0.264.0"
+wasmparser = "=0.264.0"

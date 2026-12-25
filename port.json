@@ -1,7 +1,7 @@
 {
  "port": "cinch-wasm",
- "ship": ["port.json", "upstream.json", "main.cinch", "main-reader.cinch", "steps", "wasm", "tests",
-          "cinch-wasm.cinch", "conformance.cinch", "conformance/suite.py", "package.toml", "docs/package-readme.md", "LICENSE", "NOTICE", "conformance/routes"],
+ "ship": ["port.json", "upstream.json", "main.cinch", "main-reader.cinch", "steps", "wasm", "tests", "proofs",
+          "cinch-wasm.cinch", "conformance.cinch", "conformance/suite.py", "conformance/judge", "package.toml", "docs/package-readme.md", "LICENSE", "NOTICE", "conformance/routes"],
  "sources": {"cinch-bindings": {"ship": ["project"]}},
  "exports": {"module": "cinch-wasm.cinch", "cases": "conformance/routes"},
  "steps": {
@@ -9,10 +9,219 @@
            "sandbox": "build", "script": "steps/test.sh"},
   "stage3": {"help": "reads only: the test suite built by Stage 3 and run; arguments: the optimisation level (2), a program (main.cinch)",
              "sandbox": "build", "script": "steps/suite.sh"},
-  "fetch": {"help": "download the specification's repository at its pin, its test suite with it, running none of it",
+  "fetch": {"help": "download the specification's repository at its pin, its test suite with it, and the judge's crates, running none of it",
             "sandbox": "fetch", "script": "steps/fetch.sh"},
   "conformance": {"help": "the specification's test suite judging the reader; writes conformance/result.json; argument: the optimisation level (2)",
                   "sandbox": "build", "script": "steps/conformance.sh",
-                  "bring_back": [{"from": "result.json", "to": "conformance/result.json", "as": "file"}]}
+                  "bring_back": [{"from": "result.json", "to": "conformance/result.json", "as": "file"}]},
+  "judge": {"help": "wasmparser judging the reader on generated modules and damaged copies; writes conformance/wasmparser.json; argument: the optimisation level (2)",
+            "sandbox": "build", "script": "steps/judge.sh",
+            "bring_back": [{"from": "wasmparser.json", "to": "conformance/wasmparser.json", "as": "file"},
+                           {"from": "judge.lock", "to": "conformance/judge/Cargo.lock", "as": "file"}]}
+ },
+ "proofs": {
+  "effects/pure-core": {
+   "claim": "no export of wasm/module, code, types, reader or refusal has an effect in its type, and the source of every module they reach, the standard library apart, holds no foreign import, no prim and no axiom. A store into a Bytes shows in no type, so this says nothing of one",
+   "entry": "main.cinch",
+   "surface": [
+    "wasm/module.cinch",
+    "wasm/code.cinch",
+    "wasm/types.cinch",
+    "wasm/reader.cinch",
+    "wasm/refusal.cinch"
+   ],
+   "false": "proofs/false/effects-ambient"
+  },
+  "effects/capability-only": {
+   "claim": "no export of wasm/module, code, types, reader or refusal does input or output, so none reaches a network, file, clock, environment or random source: the source of every module they reach, the standard library apart, holds no foreign import, no prim and no axiom",
+   "entry": "main.cinch",
+   "surface": [
+    "wasm/module.cinch",
+    "wasm/code.cinch",
+    "wasm/types.cinch",
+    "wasm/reader.cinch",
+    "wasm/refusal.cinch"
+   ],
+   "false": "proofs/false/effects-ambient"
+  },
+  "effects/foreign-listed": {
+   "claim": "wasm/module, code, types, reader and refusal reach no C symbol, by a foreign import or from a prim; what the standard library calls is the compiler's",
+   "entry": "main.cinch",
+   "surface": [
+    "wasm/module.cinch",
+    "wasm/code.cinch",
+    "wasm/types.cinch",
+    "wasm/reader.cinch",
+    "wasm/refusal.cinch"
+   ],
+   "foreign": [],
+   "false": "proofs/false/effects-foreign"
+  },
+  "parser/bounds": {
+   "claim": "every byte the reader loads, stores or copies is inside its buffer, on any bytes whatever: each access goes through wasm/reader's load-u8, load-word and store-word or wasm/code's put and with-room, whose tests discharge the data/bytes preconditions. A load the test turns away gives 0, and that no such load decides an answer is tested, not proved",
+   "status": "partial",
+   "tested": "that a load outside the file never decides an answer: tests/ and the conformance steps, modules cut short among them",
+   "check": "proofs/check/library.cinch",
+   "proved": [
+    "wasm/module.cinch",
+    "wasm/code.cinch",
+    "wasm/types.cinch",
+    "wasm/reader.cinch",
+    "wasm/refusal.cinch"
+   ],
+   "false": "proofs/false/parser-bounds"
+  },
+  "parser/terminates": {
+   "claim": "checking a module ends on every input: each loop in wasm/module, code, types and reader descends a measure the checker proves smaller (bytes left, or entries a count states), and none is marked #[diverges]",
+   "check": "proofs/check/library.cinch",
+   "proved": [
+    "wasm/module.cinch",
+    "wasm/code.cinch",
+    "wasm/types.cinch",
+    "wasm/reader.cinch",
+    "wasm/refusal.cinch"
+   ],
+   "false": "proofs/false/terminates"
+  }
+ },
+ "environment": {
+  "trusted-base": {
+   "obligation-generation": {
+    "relied_on_by": "every claim"
+   },
+   "arithmetic-checker": {
+    "relied_on_by": [
+     "parser/bounds",
+     "parser/terminates"
+    ]
+   },
+   "bit-vector-checker": {
+    "not_relied_on": "no claim cites a law about bits"
+   },
+   "sat-checker": {
+    "not_relied_on": "the port has no prim body of its own"
+   },
+   "core-recheck": {
+    "relied_on_by": "every claim"
+   },
+   "compiler-build": {
+    "relied_on_by": "every claim"
+   },
+   "lowering": {
+    "relied_on_by": "every claim"
+   },
+   "runtime": {
+    "relied_on_by": [
+     "parser/bounds",
+     "parser/terminates"
+    ]
+   },
+   "declared-preconditions": {
+    "relied_on_by": [
+     "parser/bounds"
+    ]
+   },
+   "foreign-code": {
+    "not_relied_on": "effects/foreign-listed holds with an empty list"
+   },
+   "buffer-length": {
+    "assumed": "a Bytes keeps its length for as long as the program holds it, whoever writes into it",
+    "relied_on_by": [
+     "parser/bounds"
+    ],
+    "tested": "nothing",
+    "note": "data/bytes, read from its export list, has no operation that resizes one"
+   },
+   "source-meaning": {
+    "relied_on_by": "every claim"
+   },
+   "termination-checker": {
+    "relied_on_by": [
+     "parser/terminates"
+    ]
+   },
+   "new-buffer-is-zero": {
+    "not_relied_on": "no claim says what a new buffer holds. The reader's state does count on it: its note of data segments and its reason start at 0"
+   },
+   "memory": {
+    "assumed": "memory suffices: running out is outside every claim",
+    "relied_on_by": "every claim",
+    "tested": "nothing",
+    "note": "besides a state of 32 bytes the reader allocates a stack of open blocks, which starts at 1,024 bytes and doubles as blocks nest"
+   },
+   "platform": {
+    "assumed": "64-bit Linux",
+    "relied_on_by": "every claim",
+    "tested": "the test suite, on the test machines only"
+   }
+  },
+  "isolation": {
+   "files": {
+    "excluded_by": [
+     "effects/pure-core"
+    ]
+   },
+   "standard-streams": {
+    "excluded_by": [
+     "effects/pure-core"
+    ]
+   },
+   "network": {
+    "excluded_by": [
+     "effects/pure-core"
+    ]
+   },
+   "environment-variables": {
+    "excluded_by": [
+     "effects/pure-core"
+    ]
+   },
+   "processes": {
+    "excluded_by": [
+     "effects/pure-core"
+    ]
+   },
+   "clock": {
+    "excluded_by": [
+     "effects/pure-core"
+    ]
+   },
+   "randomness": {
+    "excluded_by": [
+     "effects/pure-core"
+    ]
+   },
+   "raw-memory": {
+    "excluded_by": [
+     "effects/pure-core"
+    ]
+   },
+   "foreign-calls": {
+    "excluded_by": [
+     "effects/foreign-listed"
+    ],
+    "not_shown": "the runtime built-ins the standard library uses, which the list leaves out"
+   },
+   "caller-buffers": {
+    "open": "read from the source, the reader writes only to buffers it allocates",
+    "not_shown": "that nothing writes into a caller's buffer: a write shows in no type"
+   },
+   "input-changed-by-task": {
+    "open": "no claim or test of this port covers it. DEFLATE's owners tried one program on plain dd48b4847, and Cinch refused to hand one Bytes to two tasks",
+    "not_shown": "that a module accepted is still the module that is read; a load stays inside the buffer's length"
+   },
+   "input-changed-by-foreign-code": {
+    "open": "no Cinch proof can see it; a caller must not let foreign code write during a call",
+    "not_shown": "that a module accepted is still the module that is read; a load stays inside the buffer's length"
+   },
+   "input-changed-by-another-process": {
+    "open": "a caller can lend a mapped file that another process writes",
+    "not_shown": "that a module accepted is still the module that is read; a load stays inside the buffer's length, and a mapped file made shorter faults outside anything a length check sees"
+   },
+   "memory-exhaustion": {
+    "open": "the runtime stops the program",
+    "not_shown": "how much memory a call needs"
+   }
+  }
  }
 }

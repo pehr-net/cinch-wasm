@@ -1,0 +1,167 @@
+{
+ "date": "2026-12-25T02:03:19-0600",
+ "port_commit": "8d77dbe70-dirty",
+ "machine": "cincha",
+ "opt": 2,
+ "compiler": {
+  "name": "Cinch Stage 3",
+  "upstream_rev": "dd48b48474aad47897522d8d913bd199ddaefb62",
+  "upstream_date": "2026-12-24",
+  "patches": [],
+  "tree_diff_sha256": null,
+  "stage3_sha256": "f8eb992e6eb09eedbdcd7b552e421fa644b514d3fac741a731e42035c51b7a5d",
+  "driver_sha256": "b93744a48bc2e51349ec510b79d5c029804aa725e309d73d6a648676f80b4a82",
+  "driver_key": "d86863c60f5a43dc",
+  "target": "x86_64-pc-linux-gnu",
+  "llvm": "Ubuntu clang version 21.1.8 (6ubuntu1)",
+  "os": "Ubuntu 26.04.1 LTS"
+ },
+ "claims": {
+  "effects/pure-core": {
+   "claim": "no export of wasm/module, code, types, reader or refusal has an effect in its type, and the source of every module they reach, the standard library apart, holds no foreign import, no prim and no axiom. A store into a Bytes shows in no type, so this says nothing of one",
+   "entry": "main.cinch",
+   "surface": [
+    "wasm/module.cinch",
+    "wasm/code.cinch",
+    "wasm/types.cinch",
+    "wasm/reader.cinch",
+    "wasm/refusal.cinch"
+   ],
+   "foreign": null,
+   "trusts": null,
+   "outcome": "proved",
+   "reasons": [],
+   "files": {
+    "main.cinch": "b8c8c4bd31e5dc381d4c46e8b08b486846c9c3d4",
+    "proofs/false/effects-ambient/clock-read.cinch": "bd477460bc1c71d6d045b1ff3484598e70a92d96",
+    "proofs/false/effects-ambient/clock-read/module.cinch": "ec0acc27b30d034abd2be3bb6e372f8f7746ac30",
+    "proofs/false/effects-ambient/file-read.cinch": "a9dced59affff2de12cf1e12265107407d985242",
+    "proofs/false/effects-ambient/file-read/module.cinch": "f10f8268b598f2cfcd37293af08342f1215bcdda",
+    "tests/check.cinch": "9fd4b5b2fc8cdf8e08677f169c59f8810a73bd65",
+    "tests/module.cinch": "de006dff1c20f2e2b2923f75a6d34481f7b6652e",
+    "tests/reader.cinch": "ee7b0a4a7f9dd776522c5776ce7bd14ce5892c8b",
+    "wasm/code.cinch": "60a4b971e6448809e09240985c8aeea21d9f69c6",
+    "wasm/module.cinch": "9bea96fb0d3593d72a7a0cec465ca4888c92386f",
+    "wasm/reader.cinch": "e0b145c68f2bbc084dca6d516fa058903e891c1f",
+    "wasm/refusal.cinch": "0d6cd29bbce2131687896b7507aa8598dfcdd42b",
+    "wasm/types.cinch": "0ee595acfcc85dc0bbc5182a47056b3e9b849d77"
+   },
+   "false": {
+    "proofs/false/effects-ambient/clock-read.cinch": "refused",
+    "proofs/false/effects-ambient/file-read.cinch": "refused"
+   }
+  },
+  "effects/capability-only": {
+   "claim": "no export of wasm/module, code, types, reader or refusal does input or output, so none reaches a network, file, clock, environment or random source: the source of every module they reach, the standard library apart, holds no foreign import, no prim and no axiom",
+   "entry": "main.cinch",
+   "surface": [
+    "wasm/module.cinch",
+    "wasm/code.cinch",
+    "wasm/types.cinch",
+    "wasm/reader.cinch",
+    "wasm/refusal.cinch"
+   ],
+   "foreign": null,
+   "trusts": null,
+   "outcome": "proved",
+   "reasons": [],
+   "files": {
+    "main.cinch": "b8c8c4bd31e5dc381d4c46e8b08b486846c9c3d4",
+    "proofs/false/effects-ambient/clock-read.cinch": "bd477460bc1c71d6d045b1ff3484598e70a92d96",
+    "proofs/false/effects-ambient/clock-read/module.cinch": "ec0acc27b30d034abd2be3bb6e372f8f7746ac30",
+    "proofs/false/effects-ambient/file-read.cinch": "a9dced59affff2de12cf1e12265107407d985242",
+    "proofs/false/effects-ambient/file-read/module.cinch": "f10f8268b598f2cfcd37293af08342f1215bcdda",
+    "tests/check.cinch": "9fd4b5b2fc8cdf8e08677f169c59f8810a73bd65",
+    "tests/module.cinch": "de006dff1c20f2e2b2923f75a6d34481f7b6652e",
+    "tests/reader.cinch": "ee7b0a4a7f9dd776522c5776ce7bd14ce5892c8b",
+    "wasm/code.cinch": "60a4b971e6448809e09240985c8aeea21d9f69c6",
+    "wasm/module.cinch": "9bea96fb0d3593d72a7a0cec465ca4888c92386f",
+    "wasm/reader.cinch": "e0b145c68f2bbc084dca6d516fa058903e891c1f",
+    "wasm/refusal.cinch": "0d6cd29bbce2131687896b7507aa8598dfcdd42b",
+    "wasm/types.cinch": "0ee595acfcc85dc0bbc5182a47056b3e9b849d77"
+   },
+   "false": {
+    "proofs/false/effects-ambient/clock-read.cinch": "refused",
+    "proofs/false/effects-ambient/file-read.cinch": "refused"
+   }
+  },
+  "effects/foreign-listed": {
+   "claim": "wasm/module, code, types, reader and refusal reach no C symbol, by a foreign import or from a prim; what the standard library calls is the compiler's",
+   "entry": "main.cinch",
+   "surface": [
+    "wasm/module.cinch",
+    "wasm/code.cinch",
+    "wasm/types.cinch",
+    "wasm/reader.cinch",
+    "wasm/refusal.cinch"
+   ],
+   "foreign": [],
+   "trusts": null,
+   "outcome": "proved",
+   "reasons": [],
+   "files": {
+    "main.cinch": "b8c8c4bd31e5dc381d4c46e8b08b486846c9c3d4",
+    "proofs/false/effects-foreign/libc-import.cinch": "4c1c528b63ea153a1e00c526360a3252feef4f5e",
+    "proofs/false/effects-foreign/libc-import/module.cinch": "3c59f4c19fe68480ba546fe1418fdf268e1cdd4b",
+    "proofs/false/effects-foreign/libc-uses.cinch": "8ef3417053c7c65ec6518ec413d988c8271aa408",
+    "proofs/false/effects-foreign/libc-uses/module.cinch": "5f44aadc83775a071040ab8278a3688e4b0ccba7",
+    "tests/check.cinch": "9fd4b5b2fc8cdf8e08677f169c59f8810a73bd65",
+    "tests/module.cinch": "de006dff1c20f2e2b2923f75a6d34481f7b6652e",
+    "tests/reader.cinch": "ee7b0a4a7f9dd776522c5776ce7bd14ce5892c8b",
+    "wasm/code.cinch": "60a4b971e6448809e09240985c8aeea21d9f69c6",
+    "wasm/module.cinch": "9bea96fb0d3593d72a7a0cec465ca4888c92386f",
+    "wasm/reader.cinch": "e0b145c68f2bbc084dca6d516fa058903e891c1f",
+    "wasm/refusal.cinch": "0d6cd29bbce2131687896b7507aa8598dfcdd42b",
+    "wasm/types.cinch": "0ee595acfcc85dc0bbc5182a47056b3e9b849d77"
+   },
+   "false": {
+    "proofs/false/effects-foreign/libc-import.cinch": "refused",
+    "proofs/false/effects-foreign/libc-uses.cinch": "refused"
+   }
+  },
+  "parser/bounds": {
+   "claim": "every byte the reader loads, stores or copies is inside its buffer, on any bytes whatever: each access goes through wasm/reader's load-u8, load-word and store-word or wasm/code's put and with-room, whose tests discharge the data/bytes preconditions. A load the test turns away gives 0, and that no such load decides an answer is tested, not proved",
+   "check": "proofs/check/library.cinch",
+   "built": true,
+   "obligations": null,
+   "files": {
+    "proofs/check/library.cinch": "4cb239a94c7ebac932f2916467552dbd8e053332",
+    "proofs/false/parser-bounds/block-without-room.cinch": "b53f7327a6bb0342b26f815e21c45cc045cfd746",
+    "proofs/false/parser-bounds/load-one-past.cinch": "5c42329de63e2cd49c08b6efdd32ade9d2d679c7",
+    "proofs/false/parser-bounds/load-unguarded.cinch": "ea72b29da9a26aa5e831ecd86fed7f91ef3cdfbc",
+    "wasm/code.cinch": "60a4b971e6448809e09240985c8aeea21d9f69c6",
+    "wasm/module.cinch": "9bea96fb0d3593d72a7a0cec465ca4888c92386f",
+    "wasm/reader.cinch": "e0b145c68f2bbc084dca6d516fa058903e891c1f",
+    "wasm/refusal.cinch": "0d6cd29bbce2131687896b7507aa8598dfcdd42b",
+    "wasm/types.cinch": "0ee595acfcc85dc0bbc5182a47056b3e9b849d77"
+   },
+   "false": {
+    "proofs/false/parser-bounds/block-without-room.cinch": "refused",
+    "proofs/false/parser-bounds/load-one-past.cinch": "refused",
+    "proofs/false/parser-bounds/load-unguarded.cinch": "refused"
+   },
+   "assumed": []
+  },
+  "parser/terminates": {
+   "claim": "checking a module ends on every input: each loop in wasm/module, code, types and reader descends a measure the checker proves smaller (bytes left, or entries a count states), and none is marked #[diverges]",
+   "check": "proofs/check/library.cinch",
+   "built": true,
+   "obligations": null,
+   "files": {
+    "proofs/check/library.cinch": "4cb239a94c7ebac932f2916467552dbd8e053332",
+    "proofs/false/terminates/block-free.cinch": "b18f14d6e071ad2c111a727f642f24b22f7ae075",
+    "proofs/false/terminates/integer-unlimited.cinch": "77e24997f41550f02b8577f541bd8417d6bffce2",
+    "wasm/code.cinch": "60a4b971e6448809e09240985c8aeea21d9f69c6",
+    "wasm/module.cinch": "9bea96fb0d3593d72a7a0cec465ca4888c92386f",
+    "wasm/reader.cinch": "e0b145c68f2bbc084dca6d516fa058903e891c1f",
+    "wasm/refusal.cinch": "0d6cd29bbce2131687896b7507aa8598dfcdd42b",
+    "wasm/types.cinch": "0ee595acfcc85dc0bbc5182a47056b3e9b849d77"
+   },
+   "false": {
+    "proofs/false/terminates/block-free.cinch": "refused",
+    "proofs/false/terminates/integer-unlimited.cinch": "refused"
+   },
+   "assumed": []
+  }
+ }
+}

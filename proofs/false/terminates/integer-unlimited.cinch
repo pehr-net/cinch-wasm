@@ -1,0 +1,12 @@
+-- | Must be refused: wasm/reader's LEB128 loop with no limit on an integer's bytes.
+import data/bytes as bytes
+
+#[decreases(k)]
+unsigned-from: Bytes -> I64 -> Nat -> I64
+unsigned-from b p k =
+  if k == 0 then p
+    else if p < bytes/len-i64 b then unsigned-from b p k
+    else p
+
+main: Int
+main = if unsigned-from (bytes/new 8) 0 5 == 8 then 0 else 1

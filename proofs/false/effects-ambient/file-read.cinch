@@ -1,0 +1,10 @@
+-- | False purity and false capability use: a check that opens a file.
+-- The effects keys are read from file-read/module.cinch.
+import data/bytes as bytes
+import data/core (Err, Ok)
+import proofs/false/effects-ambient/file-read/module as changed
+
+main: [IO] Int
+main = case changed/check (bytes/new 8) of
+  Ok _ -> 1
+  Err _ -> 0

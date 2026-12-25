@@ -1,0 +1,8 @@
+-- | Must be refused: wasm/reader's load-u8 whose test lets through the offset just past the end.
+import data/bytes as bytes
+
+load-u8: Bytes -> I64 -> I64
+load-u8 b i = if 0 <= i && i <= bytes/len-i64 b then u8-to-i64 (bytes/get-u8-at b i) else 0
+
+main: Int
+main = if load-u8 (bytes/new 8) 8 == 0 then 0 else 1

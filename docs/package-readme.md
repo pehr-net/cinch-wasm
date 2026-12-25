@@ -13,8 +13,7 @@ cinch_wasm::check(&module)?;   // Err(Error { code }) when it is refused
 ```
 
 Well-formed does not mean valid: types, indices and limits are not checked, and nothing is
-run. An accepted module gives an empty byte string, which Python counts as false: rely on the
-exception, not on the value.
+run.
 
 | Code | The bytes were refused because |
 | --- | --- |

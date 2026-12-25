@@ -1,10 +1,10 @@
 {
  "_": "Route cases for cinch-wasm.cinch, run from Rust and Python alike by the kit's exports step (cinch-ports README, m11): modules written by hand from the grammar, one refusal for each reason but the integer ones, whose cases are tests/reader.cinch's. An error is a reason of wasm/refusal.cinch.",
  "cases": [
-  {"name": "check/empty-module", "export": "check", "args": [{"hex": "0061736d01000000"}], "output_len": 0, "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"},
-  {"name": "check/a-function-that-does-nothing", "export": "check", "args": [{"hex": "0061736d01000000010401600000030201000a040102000b"}], "output_len": 0, "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"},
-  {"name": "check/every-element-form", "export": "check", "args": [{"hex": "0061736d01000000010401600000030201000404017000010932080041000b010001000100020041000b000100030001000441000b01d2000b057001d0700b060041000b7001d0700b0770000a040102000b"}], "output_len": 0, "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"},
-  {"name": "check/vectors-relaxed-ones-too", "export": "check", "args": [{"hex": "0061736d01000000010401600000030201000a3a013800fd0c00000000000000000000000000000000fd0d00010203040506070001020304050607fd1500fd54000007fd8002fd9302fd5c00000b"}], "output_len": 0, "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"},
+  {"name": "check/empty-module", "export": "check", "args": [{"hex": "0061736d01000000"}], "accepted": true},
+  {"name": "check/a-function-that-does-nothing", "export": "check", "args": [{"hex": "0061736d01000000010401600000030201000a040102000b"}], "accepted": true},
+  {"name": "check/every-element-form", "export": "check", "args": [{"hex": "0061736d01000000010401600000030201000404017000010932080041000b010001000100020041000b000100030001000441000b01d2000b057001d0700b060041000b7001d0700b0770000a040102000b"}], "accepted": true},
+  {"name": "check/vectors-relaxed-ones-too", "export": "check", "args": [{"hex": "0061736d01000000010401600000030201000a3a013800fd0c00000000000000000000000000000000fd0d00010203040506070001020304050607fd1500fd54000007fd8002fd9302fd5c00000b"}], "accepted": true},
   {"name": "check/an-unknown-opcode", "export": "check", "args": [{"hex": "0061736d01000000010401600000030201000a05010300270b"}], "error": 12},
   {"name": "check/else-outside-an-if", "export": "check", "args": [{"hex": "0061736d01000000010401600000030201000a05010300050b"}], "error": 14},
   {"name": "check/an-open-block", "export": "check", "args": [{"hex": "0061736d01000000010401600000030201000a0601040002400b"}], "error": 1},

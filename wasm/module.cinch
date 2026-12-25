@@ -192,10 +192,8 @@ take-element b s end stack =
   let p = at s in
   let flags = take-u32 b s end in
   if 7 < flags then let _ = refuse-at s p wrong-flag in () else
-    let _ = if bit-and-i64 flags 1 == 0 then
-        (let _ = if bit-and-i64 flags 2 == 2 then take-u32 b s end else 0 in
-        take-expression b s end stack)
-      else () in
+    let _ = if bit-and-i64 flags 2 == 2 && bit-and-i64 flags 1 == 0 then take-u32 b s end else 0 in
+    let _ = if bit-and-i64 flags 1 == 0 then take-expression b s end stack else () in
     let kind = bit-and-i64 flags 3 in
     let _ = if kind == 0 then () else if flags < 4 then take-zero b s end else take-ref-type b s end in
     let n = take-u32 b s end in

@@ -97,13 +97,17 @@ take-composite b s lim =
 -- | A composite type, after its supertypes when it starts with 0x50 or 0x4F (final).
 take-sub-type: Bytes -> Bytes -> I64 -> Unit
 take-sub-type b s lim =
-  let x = peek b s lim in
-  let _ = if x == 80 || x == 79 then
-      (let _ = take-byte b s lim in
-      let n = take-u32 b s lim in
-      take-indices b s lim n)
-    else () in
+  let _ = take-supertypes b s lim in
   take-composite b s lim
+
+take-supertypes: Bytes -> Bytes -> I64 -> Unit
+take-supertypes b s lim =
+  let x = peek b s lim in
+  if x == 80 || x == 79 then
+      let _ = take-byte b s lim in
+      let n = take-u32 b s lim in
+      take-indices b s lim n
+    else ()
 
 #[decreases(k)]
 sub-types: Bytes -> Bytes -> I64 -> Nat -> Unit

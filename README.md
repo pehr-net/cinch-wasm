@@ -1,8 +1,8 @@
 # cinch-wasm
 
 A reader of WebAssembly modules in Cinch: it says whether a file is a well-formed module, and
-gives its sections, types, functions and instructions without copying the file. It does not
-run modules, and it does not check their types: a well-formed module can still be invalid.
+where its sections lie, without copying the file. It does not run modules, and it does not
+check their types: a well-formed module can still be invalid.
 
 **Status: written, not yet compiled.** The check of a whole module, its first tests and its
 export to Rust and Python (`check`) are in the repository. Nothing is proved, and neither the

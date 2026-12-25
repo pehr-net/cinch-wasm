@@ -4,8 +4,13 @@ A reader of WebAssembly modules in Cinch: it says whether a file is a well-forme
 gives its sections, types, functions and instructions without copying the file. It does not
 run modules, and it does not check their types: a well-formed module can still be invalid.
 
-Status: the check below is written, with its first tests and its export to Rust and Python
-(`check`, cinch-wasm.cinch). None of it has been compiled yet.
+**Status: written, not yet compiled.** The check of a whole module, its first tests and its
+export to Rust and Python (`check`) are in the repository. Nothing is proved, and neither the
+official test suite nor another reader has judged it yet.
+
+**Threads are refused.** A module with shared memory or atomic instructions gets its own
+refusal, number 64, because no release of the specification includes them. They will be read
+once one does. "Refused by name", below, lists the others.
 
 ## Scope
 
@@ -44,6 +49,9 @@ how many entries it has, and readers that walk a section's entries in place.
 - Two readers that share no code with this one or each other: the specification's reference
   interpreter (OCaml) and wasmparser (Rust, set to its 3.0 features). Both also judge damaged
   copies of the suite's modules, and wasmparser compares what each section holds.
+- Most of the suite's modules are text, and the reference interpreter is also what turns them
+  into binary. For those its answer "well-formed" is close to certain whatever we do, so the
+  real checks there are wasmparser and what the suite itself expects.
 - Where the two disagree, the specification's text decides, and the case is listed here.
 
 ## What will be proved

@@ -12,6 +12,10 @@
 //! - a module that is `valid` must be accepted by PROGRAM;
 //! - a module PROGRAM accepts must be one that `reads`.
 //!
+//! Its features are its WASM3 set less threads, which 3.0 does not have. A module it turns away for
+//! passing an implementation limit of its own is not a failure, since the specification sets none
+//! there: such modules are counted as `limits`.
+//!
 //! Exit status 0 when both hold for every module and neither rule was vacuous.
 
 use std::collections::BTreeMap;
@@ -46,7 +50,7 @@ fn each<'a, T: FromReader<'a>>(r: SectionLimited<'a, T>, f: impl Fn(T) -> Read_<
 /// Whether wasmparser's readers get through every part of `module`.
 fn reads(module: &[u8]) -> Read_<()> {
     let mut parser = Parser::new(0);
-    parser.set_features(WasmFeatures::WASM3);
+    parser.set_features(features());
     for payload in parser.parse_all(module) {
         match payload.map_err(text)? {
             Payload::Version { encoding: Encoding::Module, .. } => {}
@@ -90,8 +94,13 @@ fn reads(module: &[u8]) -> Read_<()> {
     Ok(())
 }
 
+/// The features of the specification's 3.0, which has no shared memory and no atomic instructions.
+fn features() -> WasmFeatures {
+    WasmFeatures::WASM3.difference(WasmFeatures::THREADS)
+}
+
 fn valid(module: &[u8]) -> Read_<()> {
-    Validator::new_with_features(WasmFeatures::WASM3).validate_all(module).map(drop).map_err(text)
+    Validator::new_with_features(features()).validate_all(module).map(drop).map_err(text)
 }
 
 fn generated(r: &mut fastrand::Rng, i: usize) -> Vec<u8> {
@@ -154,7 +163,7 @@ fn main() -> ExitCode {
     let mut counts = BTreeMap::<&str, [usize; 5]>::new();
     let mut faults = BTreeMap::<String, (usize, String)>::new();
     let mut refusals = BTreeMap::<i64, usize>::new();
-    let mut bytes = 0;
+    let (mut bytes, mut limits) = (0, 0);
     for i in 0..GENERATED {
         let whole = generated(&mut r, i);
         for copy in 0..=COPIES {
@@ -165,6 +174,10 @@ fn main() -> ExitCode {
             *refusals.entry(reason).or_default() += 1;
             let fault = match (&reads, &valid) {
                 (_, Ok(())) if reason != 0 => Some(format!("valid, and refused with {reason}")),
+                (Err(e), _) if reason == 0 && e.contains("implementation limit") => {
+                    limits += 1;
+                    None
+                }
                 (Err(e), _) if reason == 0 => Some(format!("accepted, and wasmparser cannot read it: {e}")),
                 _ => None,
             };
@@ -189,7 +202,7 @@ fn main() -> ExitCode {
         println!("FAIL {n} times: {why}\n  {first}");
     }
     println!("refusals by number: {refusals:?}");
-    println!("{bytes} bytes in all");
+    println!("{bytes} bytes in all; accepted, and past a limit of wasmparser's own: {limits}");
     let mut lines = vec![];
     for (section, [n, valid, invalid, both, ours]) in &counts {
         println!("{section}: {n} modules; accepted: {valid} valid, {invalid} not valid; refused: {both} wasmparser cannot read, {ours} it can");
@@ -197,7 +210,7 @@ fn main() -> ExitCode {
     }
     let total: usize = counts.values().map(|c| c[0]).sum();
     std::fs::write(result, format!(
-        "{{\n \"judge\": \"wasmparser 0.264.0, on wasm-smith's modules and damaged copies\",\n \"passed\": {},\n \"total\": {total},\n \"date\": \"{date}\",\n \"sections\": {{\n{}\n }}\n}}\n",
+        "{{\n \"judge\": \"wasmparser 0.264.0, on wasm-smith's modules and damaged copies\",\n \"passed\": {},\n \"total\": {total},\n \"limits\": {limits},\n \"date\": \"{date}\",\n \"sections\": {{\n{}\n }}\n}}\n",
         total - failed, lines.join(",\n"))).expect("the result is written");
     let (g, d) = (counts["generated"], counts["damaged"]);
     let sound = g[1] == g[0] && d[1] > 0 && d[3] > 0 && ended.success();

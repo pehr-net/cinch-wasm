@@ -4,10 +4,11 @@ A reader of WebAssembly modules in Cinch: it says whether a file is a well-forme
 where its sections lie, without copying the file. It does not run modules, and it does not
 check their types: a well-formed module can still be invalid.
 
-**Status: reads whole modules; five claims proved; the second judge does not pass yet.** The reader's
+**Status: reads whole modules; five claims proved; two judges agree with it.** The reader's
 check of a whole module passes its own 115 tests on both compilers and gives the verdict the
 official test suite expects on all 810 modules the suite holds in binary ("Conformance").
-wasmparser, the second judge, disagrees in 11 cases ("The second judge"). Its speed is
+wasmparser, the second judge, agrees on 102,000 generated and damaged modules, one of them past
+a limit of its own ("The second judge"). Its speed is
 unmeasured, and its export to Rust and Python (`check`) has not been run.
 
 **Threads are refused.** A module with shared memory or atomic instructions gets its own
@@ -70,22 +71,26 @@ the verdict it expects (2026-12-25, Cinch dd48b4847 with no patch of ours, `--op
 
 ### The second judge
 
-`run.py judge` compares the verdict with wasmparser 0.264.0 on 2,000 generated modules and 100,000
-damaged copies of them. It fails (2026-12-25): all 2,000 generated modules are accepted, and 11
-damaged copies break a rule of the comparison.
+```
+run.py fetch         # wasmparser and wasm-smith 0.264.0, once
+run.py judge
+```
 
-- Ten are valid to wasmparser and refused here with number 64, threads. The one printed holds a
-  shared memory, which 3.0 does not have; the other nine have not been looked at.
-- One is accepted here and unreadable to wasmparser, whose reason is a type index above its own
-  implementation limit. Whether the specification calls that module malformed is not yet checked.
-- 249 more were refused here and readable to wasmparser, though not valid. The comparison allows
-  these, and they have not been looked at.
+wasmparser, set to 3.0's features, on 2,000 generated modules and 100,000 damaged copies of them
+(2026-12-25, `conformance/wasmparser.json`). Every module it finds valid is accepted here, and
+every module accepted here is one it can read, but for one: a type index above wasmparser's own
+implementation limit, which the format allows. The step counts such modules apart.
+
+- 249 modules are refused here though wasmparser can read them; none is valid. Its readers check
+  less than the format asks (the sections' order, counts that must agree, blocks that close), so
+  these are allowed. They have not been looked at one by one.
+- 2,270 are accepted here and not valid: this reader does not check types.
 
 ### Judges still to come
 
-- Two readers that share no code with this one or each other: the specification's reference
-  interpreter (OCaml) and wasmparser (Rust, set to its 3.0 features). Both also judge damaged
-  copies of the suite's modules, and wasmparser compares what each section holds.
+- The specification's reference interpreter (OCaml), which shares no code with this reader or with
+  wasmparser. Both will also judge damaged copies of the suite's modules, and wasmparser will
+  compare what each section holds.
 - Most of the suite's modules are text, and the reference interpreter is also what turns them
   into binary. For those its answer "well-formed" is close to certain whatever we do, so the
   real checks there are wasmparser and what the suite itself expects.

@@ -124,10 +124,12 @@ Counted by feature, so roughly, against the binary format of the WebAssembly spe
 |---|---|
 | Code | 46% (32 of 69) |
 | Tests | 23% (16 of 69) |
-| Proved safe | 44% (31 of 69) |
+| Proved in bounds | 0% (0 of 69) |
+| Proved never to trap | 0% (0 of 69) |
+| Proved to end | 44% (31 of 69) |
 | Proved right | 0% (0 of 69) |
 
-Code: we have it, for a program in Cinch; what Rust and Python can call is said elsewhere on this page. Tests: its answers were compared with the reference or an official test set. Proved safe: at least one of staying in bounds, never trapping and always ending is proved of it. Proved right: that it gives the right answer is proved. A type or a constant has nothing to prove, and is not ticked. Computed from the committed list and results, never typed in.
+Code: we have it, for a program in Cinch; what Rust and Python can call is said elsewhere on this page. Tests: its answers were compared with the reference or an official test set. The three proofs of safety are counted apart: in bounds (every read and write by index stays inside its buffer), never to trap, and always to end. All three hold of 0% (0 of 69), which is the one figure the results page gives. Proved right: that it gives the right answer is proved. A function with no read by index, or nothing that can trap, is ticked only where a claim covers it, and a type or a constant has nothing to prove and is not. Computed from the committed list and results, never typed in.
 
 **Not written yet:** `Entries as values: types`, `Entries as values: imports`, `Entries as values: functions`, `Entries as values: tables`, `Entries as values: memories`, `Entries as values: tags`, `Entries as values: globals`, `Entries as values: exports`, `Entries as values: the start function`, `Entries as values: element segments`, `Entries as values: data segments`, `Entries as values: function bodies and their locals`, `Entries as values: instructions with their immediates`, `Entries as values: custom sections, by name and bytes`, `The name section`, `A module that arrives in pieces`, `A choice of the features to accept`, `Validation: types, functions and instructions`, `Validation: indices and constant expressions`, `Validation: limits, and names exported twice`, `Validation: the types it finds, for a compiler`, `Threads and atomic instructions`, `Shared-everything threads`, `Wide arithmetic`, `Compact imports`, `Stack switching`, `Custom page sizes`, `Custom descriptors`, `The exceptions that 3.0 replaced`, `Memory control`, `Multibyte array access`, `Components, and all their sections`, `The producers section`, `Dynamic linking sections`, `Linking and relocation sections`, `Branch hints`, `Core dumps`.
 <!-- coverage:end -->

@@ -13,10 +13,12 @@ export misplaced-else, too-many-locals, code-count, data-count, data-count-missi
 export uses-threads, uses-wide-arithmetic, uses-compact-imports, uses-stack-switching
 export uses-page-sizes, uses-descriptors, uses-old-exceptions, is-component
 
--- | A refusal's number, and the byte offset in the file where the part refused begins.
+-- | A refusal's number, and the byte offset in the file where the part refused begins. What only
+-- the whole module shows (16, 17 and 18) is refused at the file's end.
 data Refusal = { reason: I64, offset: I64 }
 
--- | The file ends inside a part of it.
+-- | The file ends inside a part of it. The same fault inside a section or a function body with
+-- more of the file after it is `wrong-size`.
 ended: I64
 ended = 1
 

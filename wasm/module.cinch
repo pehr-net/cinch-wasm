@@ -60,8 +60,10 @@ check b =
 -- its third byte.
 take-header: Bytes -> Bytes -> I64 -> Unit
 take-header b s n =
-  if n < 8 then let _ = refuse s ended in ()
-    else if load-u8 b 0 == 0 && load-u8 b 1 == 97 && load-u8 b 2 == 115 && load-u8 b 3 == 109 then
+  if not (starts-as b n 0 0 && starts-as b n 1 97 && starts-as b n 2 115 && starts-as b n 3 109) then
+      let _ = refuse s not-wasm in ()
+    else if n < 8 then let _ = refuse s ended in ()
+    else
       let low = load-u8 b 4 in
       let second = load-u8 b 5 in
       let layer = load-u8 b 6 in
@@ -69,7 +71,10 @@ take-header b s n =
       (if low == 1 && second == 0 && layer == 0 && last == 0 then move-to s 8
         else if layer == 1 && last == 0 then let _ = refuse-at s 4 is-component in ()
         else let _ = refuse-at s 4 wrong-version in ())
-    else let _ = refuse s not-wasm in ()
+
+-- | Whether the byte at `i` is `x`, or the file of `n` bytes ends before it.
+starts-as: Bytes -> I64 -> I64 -> I64 -> Bool
+starts-as b n i x = n <= i || load-u8 b i == x
 
 -- | What holds between sections: as many bodies as functions, as many data segments as a
 -- data count says, and a data count where code names a data segment.

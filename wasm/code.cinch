@@ -75,8 +75,9 @@ take-block-type b s lim =
   if x == 64 then let _ = take-byte b s lim in ()
     else if 65 <= x && x <= 127 then take-value-type b s lim
     else
+      let p = at s in
       let i = take-s33 b s lim in
-      if i < 0 then let _ = refuse s unknown-type in () else ()
+      if i < 0 then let _ = refuse-at s p unknown-type in () else ()
 
 take-catches: Bytes -> Bytes -> I64 -> Unit
 take-catches b s lim = let n = take-u32 b s lim in catches b s lim (nat-of n)
@@ -125,6 +126,7 @@ take-immediates b s lim p op =
     else if op == 253 then take-vector b s lim p
     else if op == 252 then take-bulk b s lim p
     else if op == 251 then take-aggregate b s lim p
+    else if op == 254 then refuse-atomic b s lim p
     -- 0x11 call_indirect, 0x13 return_call_indirect
     else if op == 17 || op == 19 then two-indices b s lim
     -- 0x0E br_table: a list of labels and one more
@@ -153,15 +155,22 @@ has-index op =
   op == 8 || op == 12 || op == 13 || op == 16 || op == 18 || op == 20 || op == 21 || op == 63 || op == 64
     || op == 210 || op == 213 || op == 214
 
--- | Why an opcode the specification does not have is refused: 0xFE begins the threads
--- proposal's, 0xE0 to 0xE6 are stack switching's, and 0x06 try, 0x07 catch, 0x09 rethrow,
+-- | Why an opcode the specification does not have is refused: 0xE0 to 0xE6 are stack
+-- switching's, and 0x06 try, 0x07 catch, 0x09 rethrow,
 -- 0x18 delegate and 0x19 catch_all are the exceptions 3.0 replaced.
 opcode-reason: I64 -> I64
 opcode-reason op =
-  if op == 254 then uses-threads
-    else if 224 <= op && op <= 230 then uses-stack-switching
+  if 224 <= op && op <= 230 then uses-stack-switching
     else if op == 6 || op == 7 || op == 9 || op == 24 || op == 25 then uses-old-exceptions
     else unknown-opcode
+
+-- | 0xFE: the threads proposal's atomics, 0 to 3 and 16 to 78, refused by name.
+refuse-atomic: Bytes -> Bytes -> I64 -> I64 -> Unit
+refuse-atomic b s lim p =
+  let op = take-u32 b s lim in
+  let known = op <= 3 || (16 <= op && op <= 78) in
+  let _ = refuse-at s p (if known then uses-threads else unknown-opcode) in
+  ()
 
 -- | 0xFB: structs, arrays, casts and i31.
 take-aggregate: Bytes -> Bytes -> I64 -> I64 -> Unit

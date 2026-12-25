@@ -1,13 +1,18 @@
 {
  "port": "cinch-wasm",
  "ship": ["port.json", "upstream.json", "main.cinch", "main-reader.cinch", "steps", "wasm", "tests",
-          "cinch-wasm.cinch", "package.toml", "docs/package-readme.md", "LICENSE", "NOTICE", "conformance/routes"],
+          "cinch-wasm.cinch", "conformance.cinch", "conformance/suite.py", "package.toml", "docs/package-readme.md", "LICENSE", "NOTICE", "conformance/routes"],
  "sources": {"cinch-bindings": {"ship": ["project"]}},
  "exports": {"module": "cinch-wasm.cinch", "cases": "conformance/routes"},
  "steps": {
   "test": {"help": "reads only: the test suite on the seed compiler; arguments: a program (main.cinch), then cinch run's own, such as --opt-level 2",
            "sandbox": "build", "script": "steps/test.sh"},
   "stage3": {"help": "reads only: the test suite built by Stage 3 and run; arguments: the optimisation level (2), a program (main.cinch)",
-             "sandbox": "build", "script": "steps/suite.sh"}
+             "sandbox": "build", "script": "steps/suite.sh"},
+  "fetch": {"help": "download the specification's repository at its pin, its test suite with it, running none of it",
+            "sandbox": "fetch", "script": "steps/fetch.sh"},
+  "conformance": {"help": "the specification's test suite judging the reader; writes conformance/result.json; argument: the optimisation level (2)",
+                  "sandbox": "build", "script": "steps/conformance.sh",
+                  "bring_back": [{"from": "result.json", "to": "conformance/result.json", "as": "file"}]}
  }
 }

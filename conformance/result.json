@@ -1,0 +1,27 @@
+{
+ "suite": "WebAssembly 3.0's own test suite, the modules it gives as bytes",
+ "passed": 810,
+ "total": 810,
+ "date": "2026-12-25",
+ "sections": {
+  "well-formed": {
+   "cases": 88,
+   "failed": 0
+  },
+  "invalid": {
+   "cases": 11,
+   "failed": 0
+  },
+  "malformed": {
+   "cases": 711,
+   "failed": 0
+  },
+  "left out, given as text": {
+   "module": 2137,
+   "assert_invalid": 2698,
+   "assert_malformed": 1229,
+   "assert_trap": 54,
+   "assert_unlinkable": 200
+  }
+ }
+}

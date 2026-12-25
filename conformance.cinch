@@ -1,0 +1,90 @@
+-- | The program the conformance step judges the reader by. It reads requests from stdin and
+-- answers each on stdout, until stdin ends. A request is a little-endian `u32` length and that
+-- many bytes, a module; an answer is 16 bytes, two little-endian 64-bit integers: 0 and 0 when
+-- the module is well-formed, otherwise the refusal's number (wasm/refusal) and its offset.
+--
+-- Exit status: 0 the input ended; 1 it ended inside a request; 2 stdout could not be written;
+-- 3 stdin or stdout could not be opened.
+
+import data/bool (not)
+import data/bytes as bytes
+import data/core (Err, Ok)
+import data/machine (
+  eq-i64, wrapping-add-i64, wrapping-i64-to-u32, wrapping-i64-to-u64, wrapping-i64-to-u8,
+  wrapping-mul-i64, wrapping-shl-i64, wrapping-sub-i64
+)
+import data/path as path
+import effect/file (File)
+import effect/file as file
+import wasm/module as module
+import wasm/reader (load-u8, nat-of, store-word)
+
+-- | A little-endian `u32` at the start of `b`.
+head-length: Bytes -> I64
+head-length b =
+  let byte i = wrapping-shl-i64 (load-u8 b i) (wrapping-i64-to-u32 (wrapping-mul-i64 i 8)) in
+  wrapping-add-i64 (byte 0) (wrapping-add-i64 (byte 1) (wrapping-add-i64 (byte 2) (byte 3)))
+
+put: Bytes -> I64 -> I64 -> Unit
+put out i v = if 0 <= i && i < bytes/len-i64 out then bytes/set-u8-at out i (wrapping-i64-to-u8 v) else ()
+
+-- | `k` bytes of `from` from `i` into `out` from `at`.
+#[decreases(k)]
+copy: Bytes -> I64 -> Bytes -> I64 -> Nat -> Unit
+copy out at from i k =
+  if k == 0 then () else
+    let _ = put out at (load-u8 from i) in
+    copy out (wrapping-add-i64 at 1) from (wrapping-add-i64 i 1) (k - 1)
+
+answer: Bytes -> Bytes
+answer req =
+  let out = bytes/new 16 in
+  case module/check req of
+    Ok _ -> out
+    Err e ->
+      let _ = store-word out 0 e.reason in
+      let _ = store-word out 8 e.offset in
+      out
+
+-- | Bytes `at` to `n` of `out` from `f`, read as they arrive; False when the input ends first.
+#[diverges]
+read-exact: File -> Bytes -> I64 -> I64 -> [IO] Bool
+read-exact f out at n =
+  if n <= at then True
+    else do
+      got <- file/read f (wrapping-i64-to-u64 (wrapping-sub-i64 n at))
+      case got of
+        Err _ -> False
+        Ok b ->
+          let m = bytes/len-i64 b in
+          if eq-i64 m 0 then False
+            else do
+              let _ = copy out at b 0 (nat-of m)
+              read-exact f out (wrapping-add-i64 at m) n
+
+#[diverges]
+serve: File -> File -> [IO] Int
+serve input output = do
+  let head = bytes/new 4
+  more <- read-exact input head 0 4
+  if not more then 0
+    else do
+      let n = head-length head
+      let req = bytes/new (nat-of n)
+      whole <- read-exact input req 0 n
+      if not whole then 1
+        else do
+          wrote <- file/write output (answer req)
+          case wrote of
+            Err _ -> 2
+            Ok _ -> serve input output
+
+main: [IO] Int
+main = do
+  input <- file/open (path/from-string "/dev/stdin")
+  output <- file/open-flags (path/from-string "/dev/stdout") file/open-flag-write 0
+  case input of
+    Err _ -> 3
+    Ok i -> case output of
+      Err _ -> 3
+      Ok o -> serve i o

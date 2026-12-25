@@ -7,9 +7,9 @@ check their types: a well-formed module can still be invalid.
 **Status: reads whole modules; five claims proved; two judges agree with it.** The reader's
 check of a whole module passes its own 115 tests on both compilers and gives the verdict the
 official test suite expects on all 810 modules the suite holds in binary ("Conformance").
-wasmparser, the second judge, agrees on 102,000 generated and damaged modules, one of them past
-a limit of its own ("The second judge"). Its speed is
-unmeasured, and its export to Rust and Python (`check`) has not been run.
+wasmparser, the second judge, agrees on 102,002 modules, generated, damaged and long, one of them
+past a limit of its own ("The second judge"). Its export `check` gives Rust and Python the same
+right answers ("Called from Rust and Python"). Its speed is unmeasured.
 
 **Threads are refused.** A module with shared memory or atomic instructions gets its own
 refusal, number 64, because no release of the specification includes them. They will be read
@@ -76,8 +76,9 @@ run.py fetch         # wasmparser and wasm-smith 0.264.0, once
 run.py judge
 ```
 
-wasmparser, set to 3.0's features, on 2,000 generated modules and 100,000 damaged copies of them
-(2026-12-25, `conformance/wasmparser.json`). Every module it finds valid is accepted here, and
+wasmparser, set to 3.0's features, on 2,000 generated modules, 100,000 damaged copies of them and
+two modules of a million bytes, one of 250,000 functions and one with a body of a million
+instructions (2026-12-25, `conformance/wasmparser.json`). Every module it finds valid is accepted here, and
 every module accepted here is one it can read, but for one: a type index above wasmparser's own
 implementation limit, which the format allows. The step counts such modules apart.
 
@@ -95,6 +96,24 @@ implementation limit, which the format allows. The step counts such modules apar
   into binary. For those its answer "well-formed" is close to certain whatever we do, so the
   real checks there are wasmparser and what the suite itself expects.
 - Where the two disagree, the specification's text decides, and the case is listed here.
+
+## Called from Rust and Python
+
+```
+run.py exports
+```
+
+`check` (`cinch-wasm.cinch`), built as a wheel and a crate and called as their users call it
+(2026-12-25, Cinch dd48b4847 with no patch of ours; `conformance/routes/result.json`):
+
+- All 33 cases get the right answer from both languages, and nothing is leaked. They hold a refusal
+  for each reason but the two for integers, whose cases are in `tests/reader.cinch`, and the two
+  modules of a million bytes.
+- They run on a 2 MiB stack, as does an input of 16 MiB, which is refused without a crash.
+- 7 checks at the edges of the memory lent, and 20 calls while another thread writes to it, find no
+  fault.
+
+Neither package is published.
 
 ## What is proved
 
@@ -129,7 +148,7 @@ Counted by feature, so roughly, against the binary format of the WebAssembly spe
 | Proved to end | 44% (31 of 69) |
 | Proved right | 0% (0 of 69) |
 
-Code: we have it, for a program in Cinch; what Rust and Python can call is said elsewhere on this page. Tests: its answers were compared with the reference or an official test set. The three proofs of safety are counted apart: in bounds (every read and write by index stays inside its buffer), never to trap, and always to end. All three hold of 0% (0 of 69), which is the one figure the results page gives. Proved right: that it gives the right answer is proved. A function with no read by index, or nothing that can trap, is ticked only where a claim covers it, and a type or a constant has nothing to prove and is not. Computed from the committed list and results, never typed in.
+Code: we have it, for a program in Cinch; what Rust and Python can call is said elsewhere on this page. Tests: its answers were compared with the reference or an official test set. The three proofs of safety are counted apart: in bounds (every read and write by index stays inside its buffer), never to trap (running out of memory or stack is not counted as one), and always to end. All three hold of 0% (0 of 69), which is the one figure the results page gives. Proved right: that it gives the right answer is proved. A proof is of the port's own code: what that calls in the standard library is outside it, unless the claim says otherwise. A function with no read by index, or nothing that can trap, is ticked only where a claim covers it, and a type or a constant has nothing to prove and is not. Computed from the committed list and results, never typed in.
 
 **Not written yet:** `Entries as values: types`, `Entries as values: imports`, `Entries as values: functions`, `Entries as values: tables`, `Entries as values: memories`, `Entries as values: tags`, `Entries as values: globals`, `Entries as values: exports`, `Entries as values: the start function`, `Entries as values: element segments`, `Entries as values: data segments`, `Entries as values: function bodies and their locals`, `Entries as values: instructions with their immediates`, `Entries as values: custom sections, by name and bytes`, `The name section`, `A module that arrives in pieces`, `A choice of the features to accept`, `Validation: types, functions and instructions`, `Validation: indices and constant expressions`, `Validation: limits, and names exported twice`, `Validation: the types it finds, for a compiler`, `Threads and atomic instructions`, `Shared-everything threads`, `Wide arithmetic`, `Compact imports`, `Stack switching`, `Custom page sizes`, `Custom descriptors`, `The exceptions that 3.0 replaced`, `Memory control`, `Multibyte array access`, `Components, and all their sections`, `The producers section`, `Dynamic linking sections`, `Linking and relocation sections`, `Branch hints`, `Core dumps`.
 <!-- coverage:end -->

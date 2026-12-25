@@ -1,7 +1,7 @@
 {
  "judge": "wasmparser 0.264.0, on wasm-smith's modules and damaged copies",
- "passed": 102000,
- "total": 102000,
+ "passed": 102002,
+ "total": 102002,
  "limits": 1,
  "date": "2026-12-25",
  "sections": {
@@ -15,6 +15,13 @@
   "generated": {
    "cases": 2000,
    "accepted, valid": 2000,
+   "accepted, not valid": 0,
+   "refused, unreadable by wasmparser": 0,
+   "refused, readable by wasmparser": 0
+  },
+  "long": {
+   "cases": 2,
+   "accepted, valid": 2,
    "accepted, not valid": 0,
    "refused, unreadable by wasmparser": 0,
    "refused, readable by wasmparser": 0

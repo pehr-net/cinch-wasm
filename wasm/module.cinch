@@ -1,0 +1,248 @@
+-- | Whether bytes are a well-formed WebAssembly module, and where its sections lie: the
+-- WebAssembly Core Specification 3.0, chapter 5, "Modules" (upstream.json).
+--
+-- Well-formed is not valid: indices are not looked up, types are not matched, and limits are
+-- not compared. A `Module` keeps the caller's bytes and copies none of them.
+
+import data/bytes as bytes
+import data/core (Err, Ok, Result)
+import data/nat as nat
+import wasm/code (stack-new, take-expression)
+import wasm/reader (
+  at, data-index-note, is-refused, load-u8, load-word, move-to, names-data-index, nat-of, peek, refuse, refuse-at, refused-offset,
+  refused-reason, set-data-index-note, skip, state-new, store-word, take-byte, take-indices, take-name, take-u32)
+import wasm/refusal (
+  Refusal, code-count, data-count, data-count-missing, ended, is-component, not-wasm, section-order, too-many-locals,
+  unknown-section, wrong-flag, wrong-size, wrong-version)
+import wasm/types (
+  take-global-type, take-import, take-memory-type, take-rec-type, take-ref-type, take-table-type, take-tag-type,
+  take-value-type)
+
+export Module, check, module-bytes, section-offset, section-size, section-count
+
+-- | A module that `check` accepted: its bytes, and for each section id from 0 to 13 three
+-- `I64`s, where the section's contents begin, their size, and how many entries they hold.
+data Module = { source: Bytes, table: Bytes }
+
+module-bytes: Module -> Bytes
+module-bytes m = m.source
+
+-- | Where the contents of section `id` begin, or 0 when the module has no such section. For
+-- id 0, the custom sections, this is the last one.
+section-offset: Module -> I64 -> I64
+section-offset m id = slot m.table id 0
+
+section-size: Module -> I64 -> I64
+section-size m id = slot m.table id 8
+
+-- | How many entries section `id` holds: for a data count (12) the count it states, for a
+-- start (8) 1, for id 0 the number of custom sections.
+section-count: Module -> I64 -> I64
+section-count m id = slot m.table id 16
+
+slot: Bytes -> I64 -> I64 -> I64
+slot table id part =
+  if 0 <= id && id <= 13 then load-word table (wrapping-add-i64 (wrapping-mul-i64 id 24) part) else 0
+
+-- | The module `b` holds, or why it is not a well-formed one.
+check: Bytes -> Result Refusal Module
+check b =
+  let s = state-new 0 in
+  let table = bytes/new 336 in
+  let n = bytes/len-i64 b in
+  let _ = take-header b s n in
+  let _ = sections b s n table (stack-new ()) 0 (nat-of n) in
+  let _ = agree s table in
+  if is-refused s then Err (Refusal { reason = refused-reason s, offset = refused-offset s })
+    else Ok (Module { source = b, table = table })
+
+-- | The four bytes `\0asm`, and version 1. A component has 1 where a module's version has
+-- its third byte.
+take-header: Bytes -> Bytes -> I64 -> Unit
+take-header b s n =
+  if n < 8 then let _ = refuse s ended in ()
+    else if load-u8 b 0 == 0 && load-u8 b 1 == 97 && load-u8 b 2 == 115 && load-u8 b 3 == 109 then
+      let low = load-u8 b 4 in
+      let second = load-u8 b 5 in
+      let layer = load-u8 b 6 in
+      let last = load-u8 b 7 in
+      (if low == 1 && second == 0 && layer == 0 && last == 0 then move-to s 8
+        else if layer == 1 && last == 0 then let _ = refuse-at s 4 is-component in ()
+        else let _ = refuse-at s 4 wrong-version in ())
+    else let _ = refuse s not-wasm in ()
+
+-- | What holds between sections: as many bodies as functions, as many data segments as a
+-- data count says, and a data count where code names a data segment.
+agree: Bytes -> Bytes -> Unit
+agree s table =
+  if is-refused s then ()
+    else if ne-i64 (slot table 3 16) (slot table 10 16) then let _ = refuse s code-count in ()
+    else if slot table 12 0 == 0 then
+      (if names-data-index s then let _ = refuse s data-count-missing in () else ())
+    else if ne-i64 (slot table 12 16) (slot table 11 16) then let _ = refuse s data-count in ()
+    else ()
+
+-- | The sections from the position to the end `n`. `last` is the place in the prescribed
+-- order of the last one read; `k` is at least the bytes left, and every section passes two.
+#[decreases(k)]
+sections: Bytes -> Bytes -> I64 -> Bytes -> Bytes -> I64 -> Nat -> Unit
+sections b s n table stack last k =
+  let p = at s in
+  if k == 0 || p < 0 || n <= p then () else
+    let id = take-byte b s n in
+    let size = take-u32 b s n in
+    let start = at s in
+    if is-refused s then ()
+      else if 13 < id then let _ = refuse-at s p unknown-section in ()
+      else if wrapping-sub-i64 n start < size then let _ = refuse-at s p ended in ()
+      else
+        let end = wrapping-add-i64 start size in
+        let place = if id == 0 then last else order id in
+        if 0 < id && place <= last then let _ = refuse-at s p section-order in () else
+          let count = if id == 0 then custom b s end (slot table 0 16) else contents b s end stack id in
+          if is-refused s then ()
+            else if ne-i64 (at s) end then let _ = refuse s wrong-size in ()
+            else
+              let row = wrapping-mul-i64 id 24 in
+              let _ = store-word table row start in
+              let _ = store-word table (wrapping-add-i64 row 8) size in
+              let _ = store-word table (wrapping-add-i64 row 16) count in
+              sections b s n table stack place (k - 1)
+
+-- | A section's place in the prescribed order. Tags (13) stand between memories and globals,
+-- and the data count (12) between elements and code.
+order: I64 -> I64
+order id =
+  if id <= 5 then id
+    else if id == 13 then 6
+    else if id <= 9 then wrapping-add-i64 id 1
+    else if id == 12 then 11
+    else if id == 10 then 12
+    else 13
+
+-- | A custom section: a name, then bytes nobody looks at. Gives the count with this one.
+custom: Bytes -> Bytes -> I64 -> I64 -> I64
+custom b s end before =
+  let _ = take-name b s end in
+  let _ = if is-refused s then () else move-to s end in
+  wrapping-add-i64 before 1
+
+-- | The contents of a section that is not custom; gives how many entries it holds.
+-- Only code can need a data count, so what other expressions name is forgotten.
+contents: Bytes -> Bytes -> I64 -> Bytes -> I64 -> I64
+contents b s end stack id =
+  let n = take-u32 b s end in
+  if id == 8 then 1
+    else if id == 12 then n
+    else
+      let named = data-index-note s in
+      let _ = entries b s end stack id (nat-of n) in
+      let _ = if id == 10 then () else set-data-index-note s named in
+      n
+
+#[decreases(k)]
+entries: Bytes -> Bytes -> I64 -> Bytes -> I64 -> Nat -> Unit
+entries b s end stack id k =
+  if k == 0 || is-refused s then () else
+    let _ = take-entry b s end stack id in
+    entries b s end stack id (k - 1)
+
+take-entry: Bytes -> Bytes -> I64 -> Bytes -> I64 -> Unit
+take-entry b s end stack id =
+  if id == 10 then take-body b s end stack
+    else if id == 3 then let _ = take-u32 b s end in ()
+    else if id == 1 then take-rec-type b s end
+    else if id == 2 then take-import b s end
+    else if id == 4 then take-table b s end stack
+    else if id == 5 then take-memory-type b s end
+    else if id == 6 then
+      let _ = take-global-type b s end in
+      take-expression b s end stack
+    else if id == 7 then take-export b s end
+    else if id == 9 then take-element b s end stack
+    else if id == 11 then take-data b s end stack
+    else take-tag-type b s end
+
+-- | A table's type, or 0x40, a zero byte, the type and the value its entries start with.
+take-table: Bytes -> Bytes -> I64 -> Bytes -> Unit
+take-table b s end stack =
+  if peek b s end == 64 then
+      let _ = take-byte b s end in
+      let _ = take-zero b s end in
+      let _ = take-table-type b s end in
+      take-expression b s end stack
+    else take-table-type b s end
+
+take-zero: Bytes -> Bytes -> I64 -> Unit
+take-zero b s end =
+  if 0 < peek b s end then let _ = refuse s wrong-flag in () else let _ = take-byte b s end in ()
+
+-- | A name, what kind of thing is exported (0 to 4), and its index.
+take-export: Bytes -> Bytes -> I64 -> Unit
+take-export b s end =
+  let _ = take-name b s end in
+  let _ = if 4 < peek b s end then refuse s wrong-flag else take-byte b s end in
+  let _ = take-u32 b s end in
+  ()
+
+-- | An element segment, whose first integer is three bits: 1 for passive or declared, 2 for a
+-- table index (or declared), 4 for expressions rather than function indices.
+take-element: Bytes -> Bytes -> I64 -> Bytes -> Unit
+take-element b s end stack =
+  let p = at s in
+  let flags = take-u32 b s end in
+  if 7 < flags then let _ = refuse-at s p wrong-flag in () else
+    let _ = if bit-and-i64 flags 1 == 0 then
+        (let _ = if bit-and-i64 flags 2 == 2 then take-u32 b s end else 0 in
+        take-expression b s end stack)
+      else () in
+    let kind = bit-and-i64 flags 3 in
+    let _ = if kind == 0 then () else if flags < 4 then take-zero b s end else take-ref-type b s end in
+    let n = take-u32 b s end in
+    if flags < 4 then take-indices b s end n else expressions b s end stack (nat-of n)
+
+#[decreases(k)]
+expressions: Bytes -> Bytes -> I64 -> Bytes -> Nat -> Unit
+expressions b s end stack k =
+  if k == 0 || is-refused s then () else
+    let _ = take-expression b s end stack in
+    expressions b s end stack (k - 1)
+
+-- | A data segment: 0 at an offset in memory 0, 1 passive, 2 with a memory index; then bytes.
+take-data: Bytes -> Bytes -> I64 -> Bytes -> Unit
+take-data b s end stack =
+  let p = at s in
+  let flags = take-u32 b s end in
+  if 2 < flags then let _ = refuse-at s p wrong-flag in () else
+    let _ = if flags == 2 then take-u32 b s end else 0 in
+    let _ = if flags == 1 then () else take-expression b s end stack in
+    let n = take-u32 b s end in
+    skip b s end n
+
+-- | A function's body: its size, its locals in runs of one type, and its instructions.
+take-body: Bytes -> Bytes -> I64 -> Bytes -> Unit
+take-body b s end stack =
+  let p = at s in
+  let size = take-u32 b s end in
+  let start = at s in
+  if is-refused s then ()
+    else if wrapping-sub-i64 end start < size then let _ = refuse-at s p wrong-size in ()
+    else
+      let stop = wrapping-add-i64 start size in
+      let runs = take-u32 b s stop in
+      let _ = locals b s stop 0 (nat-of runs) in
+      let _ = if is-refused s then () else take-expression b s stop stack in
+      if is-refused s || at s == stop then () else let _ = refuse s wrong-size in ()
+
+-- | Runs of locals, `total` declared so far. A total of 2^32 is refused at once, so the sum
+-- never comes near an `I64`'s end.
+#[decreases(k)]
+locals: Bytes -> Bytes -> I64 -> I64 -> Nat -> Unit
+locals b s stop total k =
+  if k == 0 || is-refused s then () else
+    let p = at s in
+    let n = take-u32 b s stop in
+    let now = wrapping-add-i64 total n in
+    if 4294967296 <= now then let _ = refuse-at s p too-many-locals in () else
+      let _ = take-value-type b s stop in
+      locals b s stop now (k - 1)

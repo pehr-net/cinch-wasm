@@ -1,0 +1,109 @@
+-- | Why a file was refused: one number for each reason, which the exports return negated and
+-- which never changes meaning.
+--
+-- 1 to 63 are malformed files, by the WebAssembly Core Specification 3.0, chapter 5 (Binary
+-- Format). From 64 on the file uses something the specification does not have: the encoding
+-- belongs to a proposal, or to a component, and the number names which. Whether such a file
+-- is well-formed by that proposal is not looked into.
+
+export Refusal (..)
+export ended, wrong-size, not-wasm, wrong-version, integer-too-long, integer-too-large, name-not-utf8
+export unknown-section, section-order, unknown-type, unknown-limits, unknown-opcode, wrong-flag
+export misplaced-else, too-many-locals, code-count, data-count, data-count-missing
+export uses-threads, uses-wide-arithmetic, uses-compact-imports, uses-stack-switching
+export uses-page-sizes, uses-descriptors, uses-old-exceptions, is-component
+
+-- | A refusal's number, and the byte offset in the file where the part refused begins.
+data Refusal = { reason: I64, offset: I64 }
+
+-- | The file ends inside a part of it.
+ended: I64
+ended = 1
+
+-- | A section or a function body is longer or shorter than its stated size.
+wrong-size: I64
+wrong-size = 2
+
+-- | The first four bytes are not WebAssembly's.
+not-wasm: I64
+not-wasm = 3
+
+-- | The version is not 1.
+wrong-version: I64
+wrong-version = 4
+
+-- | An integer takes more bytes than its type allows.
+integer-too-long: I64
+integer-too-long = 5
+
+-- | An integer's last byte sets bits its type does not have.
+integer-too-large: I64
+integer-too-large = 6
+
+name-not-utf8: I64
+name-not-utf8 = 7
+
+unknown-section: I64
+unknown-section = 8
+
+-- | A section comes after one it must precede, or twice.
+section-order: I64
+section-order = 9
+
+unknown-type: I64
+unknown-type = 10
+
+unknown-limits: I64
+unknown-limits = 11
+
+unknown-opcode: I64
+unknown-opcode = 12
+
+-- | A flag, a kind or a reserved byte has a value the format does not give it.
+wrong-flag: I64
+wrong-flag = 13
+
+-- | An `else` that does not belong to an `if`, or a second one in the same `if`.
+misplaced-else: I64
+misplaced-else = 14
+
+-- | A function declares 2^32 locals or more.
+too-many-locals: I64
+too-many-locals = 15
+
+-- | The function section and the code section differ in length.
+code-count: I64
+code-count = 16
+
+-- | The data count is not the number of data segments.
+data-count: I64
+data-count = 17
+
+-- | Code names a data segment and the module has no data count.
+data-count-missing: I64
+data-count-missing = 18
+
+uses-threads: I64
+uses-threads = 64
+
+uses-wide-arithmetic: I64
+uses-wide-arithmetic = 65
+
+uses-compact-imports: I64
+uses-compact-imports = 66
+
+uses-stack-switching: I64
+uses-stack-switching = 67
+
+uses-page-sizes: I64
+uses-page-sizes = 68
+
+uses-descriptors: I64
+uses-descriptors = 69
+
+-- | The exception instructions that `try_table` replaced.
+uses-old-exceptions: I64
+uses-old-exceptions = 70
+
+is-component: I64
+is-component = 71

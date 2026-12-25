@@ -1,0 +1,174 @@
+-- | WebAssembly's types, read in place: the WebAssembly Core Specification 3.0, chapter 5,
+-- "Types" (upstream.json). Each function passes one encoding through a reader state
+-- (wasm/reader) and refuses what the grammar does not have. An index is read, never looked
+-- up: whether it names something is validation.
+
+import data/nat as nat
+import wasm/reader (is-refused, nat-of, peek, refuse, take-byte, take-indices, take-name, take-s33, take-u32, take-u64)
+import wasm/refusal (
+  unknown-limits, unknown-type, uses-compact-imports, uses-descriptors, uses-page-sizes, uses-stack-switching,
+  uses-threads, wrong-flag)
+
+export take-heap-type, take-ref-type, take-value-type, take-value-types, take-rec-type
+export take-table-type, take-memory-type, take-global-type, take-tag-type, take-import
+
+-- | Refuse a type's code `x` at the position, by name where a proposal has it.
+refuse-type: Bytes -> I64 -> I64
+refuse-type s x =
+  if x == 104 || x == 117 || x == 93 then refuse s uses-stack-switching
+    else if x == 98 || x == 76 || x == 77 then refuse s uses-descriptors
+    else refuse s unknown-type
+
+-- | Whether `x` is an abstract heap type's code, 0x69 (exn) to 0x74 (noexn).
+is-abstract: I64 -> Bool
+is-abstract x = 105 <= x && x <= 116
+
+-- | An abstract heap type's one byte, or a type index as a signed integer that is not negative.
+take-heap-type: Bytes -> Bytes -> I64 -> Unit
+take-heap-type b s lim =
+  let x = peek b s lim in
+  if 64 <= x && x <= 127 && not (is-abstract x) then let _ = refuse-type s x in ()
+    else if is-abstract x then let _ = take-byte b s lim in ()
+    else
+      let i = take-s33 b s lim in
+      if i < 0 then let _ = refuse s unknown-type in () else ()
+
+take-ref-type: Bytes -> Bytes -> I64 -> Unit
+take-ref-type b s lim =
+  let x = peek b s lim in
+  if is-abstract x then let _ = take-byte b s lim in ()
+    else if x == 99 || x == 100 then let _ = take-byte b s lim in take-heap-type b s lim
+    else if x < 0 then let _ = take-byte b s lim in ()
+    else let _ = refuse-type s x in ()
+
+-- | A number type or the vector type, 0x7B to 0x7F, or a reference type.
+take-value-type: Bytes -> Bytes -> I64 -> Unit
+take-value-type b s lim =
+  let x = peek b s lim in
+  if 123 <= x && x <= 127 then let _ = take-byte b s lim in () else take-ref-type b s lim
+
+-- | A list of value types: its length, then each.
+take-value-types: Bytes -> Bytes -> I64 -> Unit
+take-value-types b s lim = let n = take-u32 b s lim in value-types b s lim (nat-of n)
+
+#[decreases(k)]
+value-types: Bytes -> Bytes -> I64 -> Nat -> Unit
+value-types b s lim k =
+  if k == 0 || is-refused s then () else
+    let _ = take-value-type b s lim in
+    value-types b s lim (k - 1)
+
+-- | A byte that must be 0 or 1.
+take-mutability: Bytes -> Bytes -> I64 -> Unit
+take-mutability b s lim =
+  let x = peek b s lim in
+  if 1 < x then let _ = refuse s wrong-flag in () else let _ = take-byte b s lim in ()
+
+-- | A field: a value type, i8 (0x78) or i16 (0x77), then its mutability.
+take-field: Bytes -> Bytes -> I64 -> Unit
+take-field b s lim =
+  let x = peek b s lim in
+  let _ = if x == 119 || x == 120 then (let _ = take-byte b s lim in ()) else take-value-type b s lim in
+  take-mutability b s lim
+
+#[decreases(k)]
+fields: Bytes -> Bytes -> I64 -> Nat -> Unit
+fields b s lim k =
+  if k == 0 || is-refused s then () else
+    let _ = take-field b s lim in
+    fields b s lim (k - 1)
+
+-- | A function (0x60), a struct (0x5F) or an array (0x5E).
+take-composite: Bytes -> Bytes -> I64 -> Unit
+take-composite b s lim =
+  let x = peek b s lim in
+  if x == 96 then
+      let _ = take-byte b s lim in
+      let _ = take-value-types b s lim in
+      take-value-types b s lim
+    else if x == 95 then
+      let _ = take-byte b s lim in
+      let n = take-u32 b s lim in
+      fields b s lim (nat-of n)
+    else if x == 94 then let _ = take-byte b s lim in take-field b s lim
+    else if x < 0 then let _ = take-byte b s lim in ()
+    else let _ = refuse-type s x in ()
+
+-- | A composite type, after its supertypes when it starts with 0x50 or 0x4F (final).
+take-sub-type: Bytes -> Bytes -> I64 -> Unit
+take-sub-type b s lim =
+  let x = peek b s lim in
+  let _ = if x == 80 || x == 79 then
+      (let _ = take-byte b s lim in
+      let n = take-u32 b s lim in
+      take-indices b s lim n)
+    else () in
+  take-composite b s lim
+
+#[decreases(k)]
+sub-types: Bytes -> Bytes -> I64 -> Nat -> Unit
+sub-types b s lim k =
+  if k == 0 || is-refused s then () else
+    let _ = take-sub-type b s lim in
+    sub-types b s lim (k - 1)
+
+-- | A group of types that may name each other (0x4E), or one type alone.
+take-rec-type: Bytes -> Bytes -> I64 -> Unit
+take-rec-type b s lim =
+  if peek b s lim == 78 then
+      let _ = take-byte b s lim in
+      let n = take-u32 b s lim in
+      sub-types b s lim (nat-of n)
+    else take-sub-type b s lim
+
+-- | A minimum, and a maximum where bit 0 of the flags says so; bit 2 says 64-bit addresses.
+take-limits: Bytes -> Bytes -> I64 -> Unit
+take-limits b s lim =
+  let x = peek b s lim in
+  if x < 0 then let _ = take-byte b s lim in ()
+    else if 16 <= x then let _ = refuse s unknown-limits in ()
+    else if 8 <= x then let _ = refuse s uses-page-sizes in ()
+    else if bit-and-i64 x 2 == 2 then let _ = refuse s uses-threads in ()
+    else
+      let _ = take-byte b s lim in
+      let _ = take-u64 b s lim in
+      if bit-and-i64 x 1 == 1 then let _ = take-u64 b s lim in () else ()
+
+take-memory-type: Bytes -> Bytes -> I64 -> Unit
+take-memory-type b s lim = take-limits b s lim
+
+take-table-type: Bytes -> Bytes -> I64 -> Unit
+take-table-type b s lim =
+  let _ = take-ref-type b s lim in
+  take-limits b s lim
+
+take-global-type: Bytes -> Bytes -> I64 -> Unit
+take-global-type b s lim =
+  let _ = take-value-type b s lim in
+  take-mutability b s lim
+
+-- | A zero byte, then a type index.
+take-tag-type: Bytes -> Bytes -> I64 -> Unit
+take-tag-type b s lim =
+  if 0 < peek b s lim then let _ = refuse s wrong-flag in () else
+    let _ = take-byte b s lim in
+    let _ = take-u32 b s lim in
+    ()
+
+-- | An import: the module's name, the item's, and what it is.
+take-import: Bytes -> Bytes -> I64 -> Unit
+take-import b s lim =
+  let _ = take-name b s lim in
+  let n = take-name b s lim in
+  let x = peek b s lim in
+  if n == 0 && (x == 126 || x == 127) then let _ = refuse s uses-compact-imports in ()
+    else if x == 32 then let _ = refuse s uses-descriptors in ()
+    else if 4 < x then let _ = refuse s wrong-flag in ()
+    else
+      let kind = take-byte b s lim in
+      if is-refused s then ()
+        else if kind == 0 then let _ = take-u32 b s lim in ()
+        else if kind == 1 then take-table-type b s lim
+        else if kind == 2 then take-memory-type b s lim
+        else if kind == 3 then take-global-type b s lim
+        else take-tag-type b s lim

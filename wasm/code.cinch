@@ -1,0 +1,226 @@
+-- | WebAssembly's instructions, read in place: the WebAssembly Core Specification 3.0,
+-- chapter 5, "Instructions" (upstream.json). An expression is walked without recursion: the
+-- open blocks are a stack of bytes, one a block, that grows no longer than the expression,
+-- since each block takes at least two bytes to open.
+--
+-- Opcodes are compared in decimal; each group's comment gives them as the specification does.
+
+import data/bytes as bytes
+import data/nat as nat
+import wasm/reader (
+  at, is-refused, load-u8, nat-of, note-data-index, peek, refuse, refuse-at, skip, take-byte, take-indices, take-s32, take-s33,
+  take-s64, take-u32, take-u64)
+import wasm/refusal (
+  misplaced-else, unknown-opcode, unknown-type, uses-descriptors, uses-old-exceptions, uses-stack-switching,
+  uses-threads, uses-wide-arithmetic, wrong-flag)
+import wasm/types (take-heap-type, take-value-type, take-value-types)
+
+export stack-new, take-expression
+
+-- | An empty stack of open blocks, which one check of a module reuses for every expression.
+stack-new: Unit -> Bytes
+stack-new _ = bytes/new 1024
+
+-- | An expression: instructions up to the `end` that closes it. `stack` is `stack-new`'s.
+take-expression: Bytes -> Bytes -> I64 -> Bytes -> Unit
+take-expression b s lim stack =
+  instructions b s lim stack 0 (nat-of (wrapping-add-i64 (wrapping-sub-i64 lim (at s)) 1))
+
+-- | The rest of an expression with `depth` blocks open. In `stack`, 1 marks an `if` that may
+-- still have an `else`. `k` is more than the bytes left, and every step passes one.
+#[decreases(k)]
+instructions: Bytes -> Bytes -> I64 -> Bytes -> I64 -> Nat -> Unit
+instructions b s lim stack depth k =
+  if k == 0 then () else
+    let p = at s in
+    let op = take-byte b s lim in
+    if is-refused s then ()
+      -- 0x0B end
+      else if op == 11 then
+        (if depth <= 0 then () else instructions b s lim stack (wrapping-sub-i64 depth 1) (k - 1))
+      -- 0x05 else
+      else if op == 5 then
+        (let top = wrapping-sub-i64 depth 1 in
+        if load-u8 stack top == 1 && 0 < depth then
+            let _ = put stack top 0 in
+            instructions b s lim stack depth (k - 1)
+          else let _ = refuse-at s p misplaced-else in ())
+      -- 0x02 block, 0x03 loop, 0x04 if, 0x1F try_table
+      else if (2 <= op && op <= 4) || op == 31 then
+        (let _ = take-block-type b s lim in
+        let _ = if op == 31 then take-catches b s lim else () in
+        let roomy = with-room stack depth in
+        let _ = put roomy depth (if op == 4 then 1 else 0) in
+        instructions b s lim roomy (wrapping-add-i64 depth 1) (k - 1))
+      else
+        let _ = take-immediates b s lim p op in
+        instructions b s lim stack depth (k - 1)
+
+put: Bytes -> I64 -> I64 -> Unit
+put b i v = if 0 <= i && i < bytes/len-i64 b then bytes/set-u8-at b i (wrapping-i64-to-u8 v) else ()
+
+-- | `stack`, or a copy twice as long when it has no room at `depth`.
+with-room: Bytes -> I64 -> Bytes
+with-room stack depth =
+  if depth < bytes/len-i64 stack then stack else
+    let n = bytes/len stack in
+    let wider = bytes/new (n + n) in
+    let _ = bytes/copy-range wider stack 0 0 n in
+    wider
+
+-- | Nothing (0x40), one value type, or a type index as a signed integer that is not negative.
+take-block-type: Bytes -> Bytes -> I64 -> Unit
+take-block-type b s lim =
+  let x = peek b s lim in
+  if x == 64 then let _ = take-byte b s lim in ()
+    else if 65 <= x && x <= 127 then take-value-type b s lim
+    else
+      let i = take-s33 b s lim in
+      if i < 0 then let _ = refuse s unknown-type in () else ()
+
+take-catches: Bytes -> Bytes -> I64 -> Unit
+take-catches b s lim = let n = take-u32 b s lim in catches b s lim (nat-of n)
+
+-- | Each catch: 0 or 1 with a tag and a label, 2 or 3 with a label.
+#[decreases(k)]
+catches: Bytes -> Bytes -> I64 -> Nat -> Unit
+catches b s lim k =
+  if k == 0 || is-refused s then () else
+    let x = peek b s lim in
+    let _ = if 3 < x then refuse s wrong-flag else take-byte b s lim in
+    let _ = if x < 2 then take-u32 b s lim else 0 in
+    let _ = take-u32 b s lim in
+    catches b s lim (k - 1)
+
+two-indices: Bytes -> Bytes -> I64 -> Unit
+two-indices b s lim =
+  let _ = take-u32 b s lim in
+  let _ = take-u32 b s lim in
+  ()
+
+-- | An alignment and an offset, with a memory index between them where bit 6 says so.
+take-memarg: Bytes -> Bytes -> I64 -> Unit
+take-memarg b s lim =
+  let p = at s in
+  let n = take-u32 b s lim in
+  if 128 <= n then let _ = refuse-at s p wrong-flag in () else
+    let _ = if 64 <= n then take-u32 b s lim else 0 in
+    let _ = take-u64 b s lim in
+    ()
+
+-- | What follows opcode `op`, which stands at `p`, for every instruction but the blocks.
+take-immediates: Bytes -> Bytes -> I64 -> I64 -> I64 -> Unit
+take-immediates b s lim p op =
+  -- 0x20 to 0x26: locals, globals, table.get and table.set
+  if 32 <= op && op <= 38 then let _ = take-u32 b s lim in ()
+    -- 0x45 to 0xC4: the numeric instructions
+    else if 69 <= op && op <= 196 then ()
+    -- 0x28 to 0x3E: loads and stores
+    else if 40 <= op && op <= 62 then take-memarg b s lim
+    -- 0x41 i32.const, 0x42 i64.const, 0x43 f32.const, 0x44 f64.const
+    else if op == 65 then let _ = take-s32 b s lim in ()
+    else if op == 66 then let _ = take-s64 b s lim in ()
+    else if op == 67 then skip b s lim 4
+    else if op == 68 then skip b s lim 8
+    else if op == 253 then take-vector b s lim p
+    else if op == 252 then take-bulk b s lim p
+    else if op == 251 then take-aggregate b s lim p
+    -- 0x11 call_indirect, 0x13 return_call_indirect
+    else if op == 17 || op == 19 then two-indices b s lim
+    -- 0x0E br_table: a list of labels and one more
+    else if op == 14 then
+      let n = take-u32 b s lim in
+      if is-refused s then () else take-indices b s lim (wrapping-add-i64 n 1)
+    -- 0x1C select with types
+    else if op == 28 then take-value-types b s lim
+    -- 0xD0 ref.null
+    else if op == 208 then take-heap-type b s lim
+    else if is-plain op then ()
+    else if has-index op then let _ = take-u32 b s lim in ()
+    else let _ = refuse-at s p (opcode-reason op) in ()
+
+-- | 0x00 unreachable, 0x01 nop, 0x0A throw_ref, 0x0F return, 0x1A drop, 0x1B select,
+-- 0xD1 ref.is_null, 0xD3 ref.eq, 0xD4 ref.as_non_null.
+is-plain: I64 -> Bool
+is-plain op =
+  op <= 1 || op == 10 || op == 15 || op == 26 || op == 27 || op == 209 || op == 211 || op == 212
+
+-- | 0x08 throw, 0x0C br, 0x0D br_if, 0x10 call, 0x12 return_call, 0x14 call_ref,
+-- 0x15 return_call_ref, 0x3F memory.size, 0x40 memory.grow, 0xD2 ref.func,
+-- 0xD5 br_on_null, 0xD6 br_on_non_null.
+has-index: I64 -> Bool
+has-index op =
+  op == 8 || op == 12 || op == 13 || op == 16 || op == 18 || op == 20 || op == 21 || op == 63 || op == 64
+    || op == 210 || op == 213 || op == 214
+
+-- | Why an opcode the specification does not have is refused: 0xFE begins the threads
+-- proposal's, 0xE0 to 0xE6 are stack switching's, and 0x06 try, 0x07 catch, 0x09 rethrow,
+-- 0x18 delegate and 0x19 catch_all are the exceptions 3.0 replaced.
+opcode-reason: I64 -> I64
+opcode-reason op =
+  if op == 254 then uses-threads
+    else if 224 <= op && op <= 230 then uses-stack-switching
+    else if op == 6 || op == 7 || op == 9 || op == 24 || op == 25 then uses-old-exceptions
+    else unknown-opcode
+
+-- | 0xFB: structs, arrays, casts and i31.
+take-aggregate: Bytes -> Bytes -> I64 -> I64 -> Unit
+take-aggregate b s lim p =
+  let op = take-u32 b s lim in
+  if is-refused s then ()
+    -- 9 array.new_data and 18 array.init_data name a data segment
+    else if op == 9 || op == 18 then let _ = note-data-index s in two-indices b s lim
+    -- 2 to 5 struct.get and struct.set, 8 array.new_fixed, 10 array.new_elem, 17 array.copy,
+    -- 19 array.init_elem
+    else if (2 <= op && op <= 5) || op == 8 || op == 10 || op == 17 || op == 19 then two-indices b s lim
+    -- 15 array.len, 26 to 30 conversions and i31
+    else if op == 15 || (26 <= op && op <= 30) then ()
+    -- 0, 1 struct.new, 6, 7 array.new, 11 to 14 array.get and array.set, 16 array.fill
+    else if op <= 16 then let _ = take-u32 b s lim in ()
+    -- 20 to 23 ref.test and ref.cast
+    else if op <= 23 then take-heap-type b s lim
+    -- 24 br_on_cast, 25 br_on_cast_fail
+    else if op <= 25 then
+      let _ = if 3 < peek b s lim then refuse s wrong-flag else take-byte b s lim in
+      let _ = take-u32 b s lim in
+      let _ = take-heap-type b s lim in
+      take-heap-type b s lim
+    else let _ = refuse-at s p (if 32 <= op && op <= 38 then uses-descriptors else unknown-opcode) in ()
+
+-- | 0xFC: saturating conversions, and the bulk operations on memories and tables.
+take-bulk: Bytes -> Bytes -> I64 -> I64 -> Unit
+take-bulk b s lim p =
+  let op = take-u32 b s lim in
+  if is-refused s || op <= 7 then ()
+    -- 8 memory.init, 9 data.drop
+    else if op == 8 then let _ = note-data-index s in two-indices b s lim
+    else if op == 9 then let _ = note-data-index s in let _ = take-u32 b s lim in ()
+    -- 10 memory.copy, 12 table.init, 14 table.copy
+    else if op == 10 || op == 12 || op == 14 then two-indices b s lim
+    -- 11 memory.fill, 13 elem.drop, 15 table.grow, 16 table.size, 17 table.fill
+    else if op <= 17 then let _ = take-u32 b s lim in ()
+    else let _ = refuse-at s p (if 19 <= op && op <= 22 then uses-wide-arithmetic else unknown-opcode) in ()
+
+-- | 0xFD: the vector instructions, relaxed ones included.
+take-vector: Bytes -> Bytes -> I64 -> I64 -> Unit
+take-vector b s lim p =
+  let op = take-u32 b s lim in
+  if is-refused s then ()
+    -- 0 to 11 loads and v128.store, 92 and 93 the loads that zero the rest
+    else if op <= 11 || op == 92 || op == 93 then take-memarg b s lim
+    -- 12 v128.const, 13 i8x16.shuffle
+    else if op <= 13 then skip b s lim 16
+    -- 21 to 34 extract_lane and replace_lane
+    else if 21 <= op && op <= 34 then skip b s lim 1
+    -- 84 to 91 loads and stores of one lane
+    else if 84 <= op && op <= 91 then let _ = take-memarg b s lim in skip b s lim 1
+    else if 275 < op || is-vector-gap op then let _ = refuse-at s p unknown-opcode in ()
+    else ()
+
+-- | The numbers below 276 that no vector instruction has.
+is-vector-gap: I64 -> Bool
+is-vector-gap op =
+  154 <= op
+    && (op == 154 || op == 162 || op == 165 || op == 166 || op == 175 || op == 176
+      || (178 <= op && op <= 180) || op == 187 || op == 194 || op == 197 || op == 198
+      || op == 207 || op == 208 || (210 <= op && op <= 212) || op == 226 || op == 238)

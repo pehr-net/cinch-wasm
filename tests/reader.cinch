@@ -1,0 +1,69 @@
+-- | Integers and names: the specification's own examples ("Values", the note under
+-- "Integers"), and the first and last value of each width.
+
+import data/core (Cons, List, Nil, None, Option, Some)
+import data/list as list
+import data/string (String)
+import data/string as string
+import data/bytes as bytes
+import tests/check (Outcome, bytes-of, expect-i64, outcome)
+import wasm/reader (
+  at, refused-reason, state-new, take-name, take-s32, take-s33, take-s64, take-u32, take-u64)
+
+export reader-tests
+
+-- | One read of `text`: its value, how far it went (-1 when refused), and the reason.
+one: (Bytes -> Bytes -> I64 -> I64) -> String -> I64 -> I64 -> I64 -> Outcome
+one take text value end reason =
+  let b = bytes-of text in
+  let s = state-new 0 in
+  let got = take b s (bytes/len-i64 b) in
+  outcome (string/concat "reader " text) [
+    expect-i64 "value" got value, expect-i64 "position" (at s) end, expect-i64 "reason" (refused-reason s) reason]
+
+good: (Bytes -> Bytes -> I64 -> I64) -> String -> I64 -> I64 -> Outcome
+good take text value end = one take text value end 0
+
+bad: (Bytes -> Bytes -> I64 -> I64) -> String -> I64 -> Outcome
+bad take text reason = one take text 0 (-1) reason
+
+reader-tests: Unit -> List Outcome
+reader-tests _ = [
+  good take-u32 "03" 3 1,
+  good take-u32 "8300" 3 2,
+  good take-u32 "8380808000" 3 5,
+  good take-u32 "e58e26" 624485 3,
+  good take-u32 "ffffffff0f" 4294967295 5,
+  bad take-u32 "ffffffff1f" 6,
+  bad take-u32 "838080808000" 5,
+  bad take-u32 "80" 1,
+  bad take-u32 "" 1,
+  good take-u64 "ffffffffffffffffff01" (-1) 10,
+  bad take-u64 "ffffffffffffffffff02" 6,
+  bad take-u64 "8080808080808080808000" 5,
+  good take-s32 "7e" (-2) 1,
+  good take-s32 "fe7f" (-2) 2,
+  good take-s32 "feff7f" (-2) 3,
+  good take-s32 "ffffffff07" 2147483647 5,
+  good take-s32 "8080808078" (-2147483648) 5,
+  bad take-s32 "ffffffff0f" 6,
+  bad take-s32 "8080808070" 6,
+  good take-s33 "ffffffff0f" 4294967295 5,
+  good take-s33 "8080808070" (-4294967296) 5,
+  bad take-s33 "ffffffff1f" 6,
+  good take-s64 "ffffffffffffffffff00" 9223372036854775807 10,
+  good take-s64 "8080808080808080807f" (-9223372036854775808) 10,
+  bad take-s64 "ffffffffffffffffff01" 6,
+  bad take-s64 "8080808080808080807e" 6,
+  good take-name "00" 0 1,
+  good take-name "0161" 1 2,
+  good take-name "09c3a9e282acf09f9880" 9 10,
+  good take-name "04f48fbfbf" 4 5,
+  bad take-name "02c080" 7,
+  bad take-name "03eda080" 7,
+  bad take-name "03e08080" 7,
+  bad take-name "04f4908080" 7,
+  bad take-name "04f0808080" 7,
+  bad take-name "0180" 7,
+  bad take-name "02c3" 1,
+  bad take-name "01c3a9" 7]

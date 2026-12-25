@@ -1,0 +1,21 @@
+-- | cinch-wasm called from Rust and Python (cinch-ports' docs/callable.md): whether a byte
+-- string is a well-formed WebAssembly module, by the binary format of the WebAssembly Core
+-- Specification 3.0.
+--
+-- `check` returns 0 when it is, or `-n` when it is refused, `n` saying why: the numbers are
+-- wasm/refusal's. Well-formed is not valid: types and indices are not checked.
+--
+-- The answer is a status, so nothing is ever written at `out` (`cap`). The pair is there so
+-- that the loader and the macro raise (Python) or return Err (Rust) with the number; a
+-- module that is accepted gives them an empty byte string.
+
+import data/core (Err, Ok)
+import route/lent (lent-bytes)
+import wasm/module as module
+
+check: RawPtr U8 -> I64 -> RawPtr U8 -> I64 -> I64
+check input len out cap = case module/check (lent-bytes input len) of
+  Ok _ -> 0
+  Err e -> wrapping-sub-i64 0 e.reason
+
+foreign export ccall "cwm_check" check: RawPtr U8 -> I64 -> RawPtr U8 -> I64 -> I64

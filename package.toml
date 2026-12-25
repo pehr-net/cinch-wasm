@@ -1,0 +1,32 @@
+# cinch-wasm as a Cinch package: Cinch's own manifest (schema 2). The version is the
+# repository's one number: a release moves it here and nowhere else.
+schema = 2
+name = "pehr-net/cinch-wasm"
+version = "0.0.1"
+description = "A reader of the WebAssembly binary format in Cinch: well-formed or not, and why"
+license = "Apache-2.0"
+license-file = "LICENSE"
+modules = [
+  { path = "wasm/refusal.cinch" },
+  { path = "wasm/reader.cinch" },
+  { path = "wasm/types.cinch" },
+  { path = "wasm/code.cinch" },
+  { path = "wasm/module.cinch" },
+]
+
+# What the kit's `package` step reads for the wheel and the crate. Cinch's tools ignore it.
+[publish]
+readme = "docs/package-readme.md"
+notices = ["NOTICE"]
+authors = ["Pehr Anderson"]
+# crates.io takes at most five keywords; PyPI takes them all.
+keywords = ["wasm", "webassembly", "parser", "validation", "cinch"]
+categories = ["wasm", "parser-implementations"]
+classifiers = [
+  "Development Status :: 2 - Pre-Alpha",
+  "Intended Audience :: Developers",
+  "Operating System :: POSIX :: Linux",
+  "Programming Language :: Python :: 3",
+  "Topic :: Software Development :: Libraries",
+]
+requires-python = ">=3.9"

@@ -1,0 +1,254 @@
+-- | Reading a WebAssembly file's bytes in place: integers, names and byte runs, from the
+-- WebAssembly Core Specification 3.0, chapter 5, "Values" (upstream.json).
+--
+-- A read goes through a reader state: a 32-byte `Bytes` updated in place, holding four
+-- little-endian `I64`s: the position, then the refusal's reason and offset, then whether the
+-- code read so far names a data segment. A read that finds the file malformed records the
+-- reason and sets the position to -1; every later read through that state gives 0 and leaves
+-- the first refusal standing. So a caller may read several parts and look once.
+--
+-- `lim` is where the part being read ends, an offset in the file. A read never passes it, and
+-- a load outside the file gives 0 whatever `lim` says.
+
+import data/bytes as bytes
+import data/machine as machine
+import data/nat as nat
+import wasm/refusal (ended, integer-too-large, integer-too-long, name-not-utf8, wrong-size)
+
+export nat-of, load-u8, state-new, at, move-to, is-refused, refuse, refuse-at, refuse-end
+export refused-reason, refused-offset, note-data-index, names-data-index, data-index-note, set-data-index-note
+export peek, take-byte, take-u32, take-u64, take-s32, take-s33, take-s64, take-indices, skip, take-name
+export load-word, store-word
+
+-- | `x` as a `Nat`; a negative `x` is 0.
+nat-of: I64 -> Nat
+nat-of x = if 0 <= x then nat/from-i64 x else 0
+
+-- | The byte at `i` (0 outside `b`).
+load-u8: Bytes -> I64 -> I64
+load-u8 b i = if 0 <= i && i < bytes/len-i64 b then u8-to-i64 (bytes/get-u8-at b i) else 0
+
+load-le32: Bytes -> I64 -> I64
+load-le32 b i =
+  let n = bytes/len b in
+  if 0 <= i && 4 <= n then
+      let lim-n = n - 4 in
+      let lim = nat/to-i64 lim-n in
+      if i <= lim then u32-to-i64 (bytes/load-le32-at b i) else 0
+    else 0
+
+-- | The `I64` at `i`, little-endian (0 outside `b`).
+load-word: Bytes -> I64 -> I64
+load-word b i = bit-or-i64 (load-le32 b i) (wrapping-shl-i64 (load-le32 b (wrapping-add-i64 i 4)) 32)
+
+-- | Store `v` at `i`, little-endian; nothing when it does not fit in `b`.
+store-word: Bytes -> I64 -> I64 -> Unit
+store-word b i v =
+  let n = bytes/len b in
+  if 0 <= i && 8 <= n then
+      let lim-n = n - 8 in
+      let lim = nat/to-i64 lim-n in
+      if i <= lim then bytes/store-le64-at b i (wrapping-i64-to-u64 v) else ()
+    else ()
+
+-- The state -------------------------------------------------------------------------
+
+-- | A state at offset `p`.
+state-new: I64 -> Bytes
+state-new p =
+  let s = bytes/new 32 in
+  let _ = store-word s 0 p in
+  s
+
+-- | The position, or -1 once something was refused.
+at: Bytes -> I64
+at s = load-word s 0
+
+move-to: Bytes -> I64 -> Unit
+move-to s p = store-word s 0 p
+
+is-refused: Bytes -> Bool
+is-refused s = at s < 0
+
+-- | Refuse the file for `why`, at offset `p`; gives 0, the value every failed read gives.
+refuse-at: Bytes -> I64 -> I64 -> I64
+refuse-at s p why =
+  if at s < 0 then 0 else
+    let _ = store-word s 8 why in
+    let _ = store-word s 16 p in
+    let _ = move-to s (-1) in
+    0
+
+-- | Refuse the file for `why`, at the position.
+refuse: Bytes -> I64 -> I64
+refuse s why = refuse-at s (at s) why
+
+-- | Refuse because a part passes `lim`: the file ends there, or a stated size does.
+refuse-end: Bytes -> Bytes -> I64 -> I64
+refuse-end b s lim = refuse s (if lim < bytes/len-i64 b then wrong-size else ended)
+
+refused-reason: Bytes -> I64
+refused-reason s = load-word s 8
+
+refused-offset: Bytes -> I64
+refused-offset s = load-word s 16
+
+-- | Record that the code names a data segment, which needs a data count.
+note-data-index: Bytes -> Unit
+note-data-index s = set-data-index-note s 1
+
+-- | The note itself, 0 or 1, for a caller that puts it back.
+data-index-note: Bytes -> I64
+data-index-note s = load-word s 24
+
+set-data-index-note: Bytes -> I64 -> Unit
+set-data-index-note s v = store-word s 24 v
+
+names-data-index: Bytes -> Bool
+names-data-index s = 0 < data-index-note s
+
+-- Bytes -----------------------------------------------------------------------------
+
+-- | The next byte without passing it, or -1 where there is none.
+peek: Bytes -> Bytes -> I64 -> I64
+peek b s lim =
+  let p = at s in
+  if 0 <= p && p < lim then load-u8 b p else (-1)
+
+take-byte: Bytes -> Bytes -> I64 -> I64
+take-byte b s lim =
+  let p = at s in
+  if p < 0 then 0
+    else if p < lim then let _ = move-to s (wrapping-add-i64 p 1) in load-u8 b p
+    else refuse-end b s lim
+
+-- | Pass `n` bytes, whatever they hold.
+skip: Bytes -> Bytes -> I64 -> I64 -> Unit
+skip b s lim n =
+  let p = at s in
+  if p < 0 then ()
+    else if 0 <= n && n <= wrapping-sub-i64 lim p then move-to s (wrapping-add-i64 p n)
+    else let _ = refuse-end b s lim in ()
+
+-- Integers --------------------------------------------------------------------------
+--
+-- LEB128, seven bits a byte, low bits first, bit 7 set on every byte but the last. An N-bit
+-- integer takes at most ceil(N / 7) bytes, trailing zeros or sign bits included, and the bits
+-- of a full-length one that lie past N must be 0, or for a signed one copies of the sign.
+
+take-u32: Bytes -> Bytes -> I64 -> I64
+take-u32 b s lim = take-unsigned b s lim 5 16
+
+-- | As an `I64` with the same bits: 2^63 and up come out negative.
+take-u64: Bytes -> Bytes -> I64 -> I64
+take-u64 b s lim = take-unsigned b s lim 10 2
+
+take-s32: Bytes -> Bytes -> I64 -> I64
+take-s32 b s lim = take-signed b s lim 5 8
+
+-- | A type index where a type's one-byte code may stand instead: such codes read as negative.
+take-s33: Bytes -> Bytes -> I64 -> I64
+take-s33 b s lim = take-signed b s lim 5 16
+
+take-s64: Bytes -> Bytes -> I64 -> I64
+take-s64 b s lim = take-signed b s lim 10 1
+
+-- | An unsigned integer of at most `k` bytes, the `k`th less than `top`.
+take-unsigned: Bytes -> Bytes -> I64 -> Nat -> I64 -> I64
+take-unsigned b s lim k top =
+  let p = at s in
+  if p < 0 then 0 else unsigned-from b s lim p 0 0 k top
+
+-- | The rest of an unsigned integer: `acc` holds the bits so far, `shift` where the next
+-- seven go, `k` the bytes still allowed.
+#[decreases(k)]
+unsigned-from: Bytes -> Bytes -> I64 -> I64 -> I64 -> I64 -> Nat -> I64 -> I64
+unsigned-from b s lim p acc shift k top =
+  if k == 0 then refuse s integer-too-long
+    else if p < lim then
+      let x = load-u8 b p in
+      if x < 128 then
+          (if k == 1 && top <= x then refuse s integer-too-large
+            else let _ = move-to s (wrapping-add-i64 p 1) in bits-at acc x shift)
+        else unsigned-from b s lim (wrapping-add-i64 p 1) (bits-at acc (bit-and-i64 x 127) shift) (wrapping-add-i64 shift 7) (k - 1) top
+    else refuse-end b s lim
+
+-- | A signed integer of at most `k` bytes, the `k`th from `-half` up to `half`.
+take-signed: Bytes -> Bytes -> I64 -> Nat -> I64 -> I64
+take-signed b s lim k half =
+  let p = at s in
+  if p < 0 then 0 else signed-from b s lim p 0 0 k half
+
+#[decreases(k)]
+signed-from: Bytes -> Bytes -> I64 -> I64 -> I64 -> I64 -> Nat -> I64 -> I64
+signed-from b s lim p acc shift k half =
+  if k == 0 then refuse s integer-too-long
+    else if p < lim then
+      let x = load-u8 b p in
+      if x < 128 then
+          let v = if x < 64 then x else wrapping-sub-i64 x 128 in
+          (if k == 1 && (half <= v || v < wrapping-sub-i64 0 half) then refuse s integer-too-large
+            else let _ = move-to s (wrapping-add-i64 p 1) in bits-at acc v shift)
+        else signed-from b s lim (wrapping-add-i64 p 1) (bits-at acc (bit-and-i64 x 127) shift) (wrapping-add-i64 shift 7) (k - 1) half
+    else refuse-end b s lim
+
+-- | `acc` with `v`'s bits put in from `shift` up.
+bits-at: I64 -> I64 -> I64 -> I64
+bits-at acc v shift = bit-or-i64 acc (wrapping-shl-i64 v (wrapping-i64-to-u32 shift))
+
+-- | Pass `n` indices, each a u32.
+take-indices: Bytes -> Bytes -> I64 -> I64 -> Unit
+take-indices b s lim n = indices b s lim (nat-of n)
+
+#[decreases(k)]
+indices: Bytes -> Bytes -> I64 -> Nat -> Unit
+indices b s lim k =
+  if k == 0 || is-refused s then () else
+    let _ = take-u32 b s lim in
+    indices b s lim (k - 1)
+
+-- Names -----------------------------------------------------------------------------
+
+-- | Pass a name: its length in bytes, then that many bytes of UTF-8. Gives the length.
+take-name: Bytes -> Bytes -> I64 -> I64
+take-name b s lim =
+  let n = take-u32 b s lim in
+  let p = at s in
+  let _ = skip b s lim n in
+  if is-refused s then 0
+    else if utf8-from b p (at s) (nat-of (wrapping-add-i64 n 1)) then n
+    else refuse-at s p name-not-utf8
+
+-- | Whether the bytes from `p` up to `end` are UTF-8: shortest forms only, no surrogates,
+-- nothing above U+10FFFF. `k` is more than the bytes left. Small and our own, to check a
+-- range in place, until the ports share one (cinch-encoding's).
+#[decreases(k)]
+utf8-from: Bytes -> I64 -> I64 -> Nat -> Bool
+utf8-from b p end k =
+  if k == 0 then False
+    else if end <= p then True
+    else
+      let x = load-u8 b p in
+      let w = if x < 128 then 1 else sequence-length b p x in
+      if w == 0 || wrapping-sub-i64 end p < w then False
+        else utf8-from b (wrapping-add-i64 p w) end (k - 1)
+
+-- | The length of the multi-byte character that `x`, at `p`, begins, or 0 for none. It may
+-- look past the range's end, so the caller compares the length with the room.
+sequence-length: Bytes -> I64 -> I64 -> I64
+sequence-length b p x =
+  let y = load-u8 b (wrapping-add-i64 p 1) in
+  let z = load-u8 b (wrapping-add-i64 p 2) in
+  let w = load-u8 b (wrapping-add-i64 p 3) in
+  if 194 <= x && x <= 223 then (if continues y then 2 else 0)
+    else if 224 <= x && x <= 239 then
+      (if within y (if x == 224 then 160 else 128) (if x == 237 then 159 else 191) && continues z then 3 else 0)
+    else if 240 <= x && x <= 244 then
+      (if within y (if x == 240 then 144 else 128) (if x == 244 then 143 else 191) && continues z && continues w then 4 else 0)
+    else 0
+
+continues: I64 -> Bool
+continues y = within y 128 191
+
+within: I64 -> I64 -> I64 -> Bool
+within y low high = low <= y && y <= high

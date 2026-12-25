@@ -1,0 +1,53 @@
+-- | What every test module shares: an outcome per test, and bytes written as hexadecimal.
+
+import data/bytes as bytes
+import data/core (Cons, List, Nil, None, Option, Some)
+import data/string (String)
+import data/string as string
+import wasm/reader (load-u8, nat-of)
+
+export Outcome (..), outcome, expect-i64, bytes-of, i64-text
+
+-- | A test's name and its first failure, if it failed.
+data Outcome = { oname: String, ofail: Option String }
+
+-- | The outcome of `name`: the first failed check of `checks`.
+outcome: String -> List (Option String) -> Outcome
+outcome name checks = Outcome { oname = name, ofail = first-failure checks }
+
+first-failure: List (Option String) -> Option String
+first-failure cs = case cs of
+  Nil -> None
+  Cons c rest -> case c of
+    Some m -> Some m
+    None -> first-failure rest
+
+i64-text: I64 -> String
+i64-text x = int-to-string (int/from-i64 x)
+
+expect-i64: String -> I64 -> I64 -> Option String
+expect-i64 what got want =
+  if got == want then None
+    else Some (string/concat what (string/concat ": got " (string/concat (i64-text got) (string/concat ", want " (i64-text want)))))
+
+-- | The bytes a text of lower-case hexadecimal pairs gives; it holds nothing else.
+bytes-of: String -> Bytes
+bytes-of text =
+  let t = string/to-bytes text in
+  let n = bytes/len-i64 t / 2 in
+  let out = bytes/new (nat-of n) in
+  let _ = fill t out 0 (nat-of n) in
+  out
+
+#[decreases(k)]
+fill: Bytes -> Bytes -> I64 -> Nat -> Unit
+fill t out i k =
+  if k == 0 then () else
+    let high = digit (load-u8 t (wrapping-mul-i64 i 2)) in
+    let low = digit (load-u8 t (wrapping-add-i64 (wrapping-mul-i64 i 2) 1)) in
+    let v = wrapping-add-i64 (wrapping-mul-i64 high 16) low in
+    let _ = if 0 <= i && i < bytes/len-i64 out then bytes/set-u8-at out i (wrapping-i64-to-u8 v) else () in
+    fill t out (wrapping-add-i64 i 1) (k - 1)
+
+digit: I64 -> I64
+digit c = if c < 58 then wrapping-sub-i64 c 48 else wrapping-sub-i64 c 87

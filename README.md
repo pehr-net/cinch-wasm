@@ -4,7 +4,8 @@ A reader of WebAssembly modules in Cinch: it says whether a file is a well-forme
 gives its sections, types, functions and instructions without copying the file. It does not
 run modules, and it does not check their types: a well-formed module can still be invalid.
 
-Status: the scope below, and no code yet.
+Status: the check below is written, with its first tests and its export to Rust and Python
+(`check`, cinch-wasm.cinch). None of it has been compiled yet.
 
 ## Scope
 
@@ -13,11 +14,11 @@ Status: the scope below, and no code yet.
 
 | Part | State |
 | --- | --- |
-| The header, the 14 sections, their order, their sizes, and custom sections as raw bytes | Next |
-| Types: recursive groups, subtypes, functions, structs, arrays, reference and heap types | Next |
-| Imports, exports, tables, memories (32 and 64 bits), tags, globals, start | Next |
-| Element and data segments in every form, and the data count | Next |
-| Code: locals, every instruction of 3.0 with its immediates, and blocks that close | Next |
+| The header, the 14 sections, their order, their sizes, and custom sections as raw bytes | Written |
+| Types: recursive groups, subtypes, functions, structs, arrays, reference and heap types | Written |
+| Imports, exports, tables, memories (32 and 64 bits), tags, globals, start | Written |
+| Element and data segments in every form, and the data count | Written |
+| Code: locals, every instruction of 3.0 with its immediates, and blocks that close | Written |
 | The names section, for a tool that prints names | After those |
 | Validation: types, indices, constant expressions, limits | Not planned; the answer never claims it |
 | Text format, execution, components | Not planned |

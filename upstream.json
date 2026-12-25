@@ -8,7 +8,7 @@
    "licence_file": "LICENSE",
    "roles": ["format-spec", "conformance-suite", "reference"],
    "stable": "^wg-(\\d+)\\.(\\d+)$",
-   "reads": ["test/core", "interpreter"]
+   "reads": {"test/core": "the conformance step", "interpreter": "the conformance step, which builds it"}
   },
   "wasm-tools": {
    "repo": "https://github.com/bytecodealliance/wasm-tools.git",

@@ -1,0 +1,10 @@
+{
+ "upstreams": {
+  "wasm-spec": {
+   "since": "9d36019973201a19f9c9ebb0f10828b2fe2374aa",
+   "pin_checked": "9d36019973201a19f9c9ebb0f10828b2fe2374aa",
+   "commits": [],
+   "at_pin": []
+  }
+ }
+}

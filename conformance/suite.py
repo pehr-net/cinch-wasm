@@ -101,13 +101,13 @@ def main():
                          stdout=subprocess.PIPE)
     if ran.returncode or len(ran.stdout) != 16 * len(cases):
         sys.exit(f'the program ended {ran.returncode} with {len(ran.stdout)} bytes for {len(cases)} modules')
-    sections = {k: {'cases': 0, 'failed': 0} for k in ('well-formed', 'invalid', 'malformed')}
+    sections = {k: {'passed': 0, 'total': 0} for k in ('well-formed', 'invalid', 'malformed')}
     reasons = collections.Counter()
     for (script, data, under, message), (reason, offset) in zip(cases, struct.iter_unpack('<qq', ran.stdout)):
         section = {'assert_malformed': 'malformed', 'assert_invalid': 'invalid'}.get(under, 'well-formed')
         good = (reason != 0) == (section == 'malformed')
-        sections[section]['cases'] += 1
-        sections[section]['failed'] += not good
+        sections[section]['total'] += 1
+        sections[section]['passed'] += good
         if section == 'malformed':
             reasons[message, reason] += 1
         if not good:
@@ -115,15 +115,15 @@ def main():
     for (message, reason), n in sorted(reasons.items()):
         print(f'{n:5}  refusal {reason:2}  the suite says "{message}"')
     print(f'{len(scripts)} scripts; left out, given as text: {dict(left_out)}')
-    total, failed = (sum(s[k] for s in sections.values()) for k in ('cases', 'failed'))
-    print(f'{total - failed} of {total} have the suite\'s verdict: {sections}')
+    passed, total = (sum(s[k] for s in sections.values()) for k in ('passed', 'total'))
+    print(f'{passed} of {total} have the suite\'s verdict: {sections}')
     commit = os.environ.get('PORT_COMMIT')
     pathlib.Path(result).write_text(json.dumps({
         'suite': "WebAssembly 3.0's own test suite, the modules it gives as bytes",
-        'passed': total - failed, 'total': total, 'date': datetime.date.today().isoformat(),
+        'passed': passed, 'total': total, 'date': datetime.date.today().isoformat(),
         **({'port_commit': commit} if commit else {}),
-        'sections': sections | {'left out, given as text': dict(left_out)}}, indent=1) + '\n')
-    sys.exit(bool(failed or not all(s['cases'] for s in sections.values())))
+        'sections': sections | {'left out, given as text': {'skipped': sum(left_out.values()), **left_out}}}, indent=1) + '\n')
+    sys.exit(bool(passed < total or not all(s['total'] for s in sections.values())))
 
 
 main()

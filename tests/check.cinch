@@ -35,7 +35,7 @@ expect-i64 what got want =
 bytes-of: String -> Bytes
 bytes-of text =
   let t = string/to-bytes text in
-  let n = bytes/len-i64 t / 2 in
+  let n = wrapping-shr-i64 (bytes/len-i64 t) (wrapping-i64-to-u32 1) in
   let out = bytes/new (nat-of n) in
   let _ = fill t out 0 (nat-of n) in
   out

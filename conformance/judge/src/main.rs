@@ -12,6 +12,9 @@
 //! - a module that is `valid` must be accepted by PROGRAM;
 //! - a module PROGRAM accepts must be one that `reads`.
 //!
+//! The section `long` is the two route cases of a million bytes (conformance/long_cases.py), which must
+//! be valid.
+//!
 //! Its features are its WASM3 set less threads, which 3.0 does not have. A module it turns away for
 //! passing an implementation limit of its own is not a failure, since the specification sets none
 //! there: such modules are counted as `limits`.
@@ -29,6 +32,7 @@ use wasmparser::{
 
 const GENERATED: usize = 2_000;
 const COPIES: usize = 50;
+const LONG: [&str; 2] = ["many-functions", "long-body"];
 type Read_<T> = Result<T, String>;
 
 fn text(e: wasmparser::BinaryReaderError) -> String {
@@ -164,10 +168,15 @@ fn main() -> ExitCode {
     let mut faults = BTreeMap::<String, (usize, String)>::new();
     let mut refusals = BTreeMap::<i64, usize>::new();
     let (mut bytes, mut limits) = (0, 0);
-    for i in 0..GENERATED {
-        let whole = generated(&mut r, i);
-        for copy in 0..=COPIES {
-            let (section, m) = if copy == 0 { ("generated", whole.clone()) } else { ("damaged", damaged(&mut r, &whole)) };
+    let long = LONG.map(|n| std::fs::read(format!("conformance/routes/{n}.wasm")).expect(n));
+    for i in 0..GENERATED + LONG.len() {
+        let whole = if i < GENERATED { generated(&mut r, i) } else { long[i - GENERATED].clone() };
+        for copy in 0..=(if i < GENERATED { COPIES } else { 0 }) {
+            let (section, m) = match copy {
+                0 if i < GENERATED => ("generated", whole.clone()),
+                0 => ("long", whole.clone()),
+                _ => ("damaged", damaged(&mut r, &whole)),
+            };
             bytes += m.len();
             let (reads, valid) = (reads(&m), valid(&m));
             let (reason, offset) = ask(&m);
@@ -212,8 +221,8 @@ fn main() -> ExitCode {
     std::fs::write(result, format!(
         "{{\n \"judge\": \"wasmparser 0.264.0, on wasm-smith's modules and damaged copies\",\n \"passed\": {},\n \"total\": {total},\n \"limits\": {limits},\n \"date\": \"{date}\",\n \"sections\": {{\n{}\n }}\n}}\n",
         total - failed, lines.join(",\n"))).expect("the result is written");
-    let (g, d) = (counts["generated"], counts["damaged"]);
-    let sound = g[1] == g[0] && d[1] > 0 && d[3] > 0 && ended.success();
+    let (g, d, l) = (counts["generated"], counts["damaged"], counts["long"]);
+    let sound = g[1] == g[0] && l[1] == l[0] && d[1] > 0 && d[3] > 0 && ended.success();
     if !sound {
         println!("the cases are one-sided, or the program did not end well ({ended})");
     }
